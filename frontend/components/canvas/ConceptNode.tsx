@@ -11,15 +11,25 @@ export interface ConceptNodeData {
   concept: ConceptBase;
   selected?: boolean;
   hasIssue?: boolean;
+  execStatus?: string;
   [key: string]: unknown;
 }
 
+const EXEC_STYLE: Record<string, { ring: string; label: string; color: string }> = {
+  running: { ring: "var(--accent)", label: "Running", color: "text-accent" },
+  done: { ring: "var(--s-ok)", label: "Done", color: "text-ok" },
+  failed: { ring: "var(--s-danger)", label: "Failed", color: "text-danger" },
+  waiting: { ring: "var(--c-human)", label: "Awaiting human", color: "text-human" },
+  skipped: { ring: "var(--faint)", label: "Skipped", color: "text-faint" },
+};
+
 function ConceptNodeInner({ data, selected }: NodeProps) {
-  const { concept, hasIssue } = data as ConceptNodeData;
+  const { concept, hasIssue, execStatus } = data as ConceptNodeData;
   const type = concept.type as ConceptType;
   const meta = CONCEPTS[type];
   const Icon = meta.icon;
   const color = `rgb(var(--c-${meta.color}))`;
+  const exec = execStatus ? EXEC_STYLE[execStatus] : null;
 
   const wt = concept.worker_type ? WORKER_TYPE_META[concept.worker_type] : null;
   const skillCount = concept.skills?.length ?? 0;
@@ -30,9 +40,19 @@ function ConceptNodeInner({ data, selected }: NodeProps) {
       className={clsx(
         "group relative w-[210px] rounded-xl border bg-surface shadow-e1 transition",
         selected ? "border-accent shadow-glow" : "border-border hover:border-border-strong",
+        execStatus === "skipped" && "opacity-45",
       )}
-      style={{ borderLeft: `3px solid ${color}` }}
+      style={{
+        borderLeft: `3px solid ${color}`,
+        boxShadow: exec ? `0 0 0 2px rgb(${exec.ring} / 0.55)` : undefined,
+      }}
     >
+      {exec && (
+        <div className={clsx("absolute -top-2.5 right-2 flex items-center gap-1 rounded-full border border-border bg-surface px-1.5 py-0.5 text-[9px] font-medium", exec.color)}>
+          {execStatus === "running" && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />}
+          {exec.label}
+        </div>
+      )}
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-2 !border-surface !bg-border-strong" />
       <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-2 !border-surface !bg-border-strong" />
 

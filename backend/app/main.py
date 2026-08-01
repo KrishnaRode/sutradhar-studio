@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
-from .api import architect, projects, settings_api, system, templates_api
+from .api import architect, projects, runs_api, settings_api, system, templates_api
 from .config import get_settings
 from .storage.db import init_db
 
@@ -41,6 +41,8 @@ app.include_router(settings_api.router)
 app.include_router(projects.router)
 app.include_router(architect.router)
 app.include_router(templates_api.router)
+app.include_router(runs_api.project_runs)
+app.include_router(runs_api.runs)
 
 
 @app.get("/")

@@ -89,3 +89,34 @@ class ModelConfigRow(Base):
     provider: Mapped[str] = mapped_column(String, default="ollama")
     model: Mapped[str] = mapped_column(String)
     params_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class RunRow(Base):
+    __tablename__ = "runs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    # pending | running | waiting_human | completed | failed | cancelled
+    status: Mapped[str] = mapped_column(String, default="pending", index=True)
+    mode: Mapped[str] = mapped_column(String, default="simulate")  # simulate | live | dry-run
+    trigger_input: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Suspended-run state (variables, frontier, visited) so a human pause can resume.
+    state_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    result_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tokens: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RunEventRow(Base):
+    __tablename__ = "run_events"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    type: Mapped[str] = mapped_column(String)
+    concept_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    label: Mapped[str] = mapped_column(String, default="")
+    payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)

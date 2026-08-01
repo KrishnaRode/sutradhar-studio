@@ -33,13 +33,13 @@ const EDGE_STYLE: Record<ConnectionKind, { stroke: string; dash?: string; label:
   parallel: { stroke: "rgb(var(--c-worker))", dash: "8 3", label: "parallel" },
 };
 
-function toNodes(spec: ProjectSpec, selectedId: string | null): Node[] {
+function toNodes(spec: ProjectSpec, selectedId: string | null, execStatus?: Record<string, string>): Node[] {
   const issueIds = new Set((spec.validation.issues ?? []).filter((i) => i.concept_id).map((i) => i.concept_id));
   return flatten(spec).map((c) => ({
     id: c.id,
     type: "concept",
     position: { x: c.layout.x, y: c.layout.y },
-    data: { concept: c, hasIssue: issueIds.has(c.id) },
+    data: { concept: c, hasIssue: issueIds.has(c.id), execStatus: execStatus?.[c.id] },
     selected: c.id === selectedId,
   }));
 }
@@ -68,10 +68,11 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onChanged: () => void;
+  execStatus?: Record<string, string>;
 }
 
-function Inner({ spec, selectedId, onSelect, onChanged }: Props) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(toNodes(spec, selectedId));
+function Inner({ spec, selectedId, onSelect, onChanged, execStatus }: Props) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(toNodes(spec, selectedId, execStatus));
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(toEdges(spec));
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const specKey = useMemo(
@@ -81,7 +82,7 @@ function Inner({ spec, selectedId, onSelect, onChanged }: Props) {
 
   // Re-sync when the canonical spec changes (add/remove/auto-layout).
   useEffect(() => {
-    setNodes(toNodes(spec, selectedId));
+    setNodes(toNodes(spec, selectedId, execStatus));
     setEdges(toEdges(spec));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specKey]);
@@ -90,6 +91,13 @@ function Inner({ spec, selectedId, onSelect, onChanged }: Props) {
   useEffect(() => {
     setNodes((ns) => ns.map((n) => ({ ...n, selected: n.id === selectedId })));
   }, [selectedId, setNodes]);
+
+  // Reflect execution status without rebuilding positions.
+  useEffect(() => {
+    setNodes((ns) =>
+      ns.map((n) => ({ ...n, data: { ...n.data, execStatus: execStatus?.[n.id] } })),
+    );
+  }, [execStatus, setNodes]);
 
   const persistLayout = useCallback(() => {
     const layout: Record<string, { x: number; y: number; collapsed: boolean }> = {};

@@ -11,8 +11,9 @@ Built in **vertical slices**. Every slice stays runnable.
 - [x] **Slice 4 — Architect**: staged NL pipeline (interpret → decompose → classify →
   generate → framework → clarify → validate), SSE streaming to canvas, clarifications,
   NL modify. *(this session)*
-- [ ] **Slice 5 — Execution**: canonical graph, runner, human pauses, events, timeline,
-  debugger.
+- [x] **Slice 5 — Execution**: canonical execution graph, local runner (simulate + live),
+  Rule branching, Manager delegation, Skill/Knowledge events, retry/timeout, **human
+  pause/resume**, SSE event stream, timeline + canvas execution overlay. *(this session)*
 - [ ] **Slice 6 — Generation**: staged code compiler, templates, validation, repair,
   file explorer, Monaco.
 - [ ] **Slice 7 — Export/Versions**: versioning, architecture diff, ZIP, portable JSON.
