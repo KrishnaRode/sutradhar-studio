@@ -38,7 +38,11 @@ export function useArchitectStream(projectId: string) {
     esRef.current = es;
 
     es.addEventListener("open", (e) => {
-      const d = JSON.parse((e as MessageEvent).data);
+      // The native EventSource "open" event has no data — ignore it; only our
+      // server-sent "open" (with a stages payload) should be processed.
+      const raw = (e as MessageEvent).data;
+      if (!raw) return;
+      const d = JSON.parse(raw);
       setState((s) => ({
         ...s,
         stages: d.stages.map((st: { key: string; label: string }) => ({ ...st, status: "pending" as const })),

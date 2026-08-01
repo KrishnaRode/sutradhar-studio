@@ -89,7 +89,12 @@ export function useRunStream(projectId: string) {
       const es = new EventSource(`/api/runs/${runId}/stream`);
       esRef.current = es;
       for (const t of EVENT_TYPES) {
-        es.addEventListener(t, (e) => apply({ type: t, ...JSON.parse((e as MessageEvent).data) }));
+        es.addEventListener(t, (e) => {
+          // Native EventSource "open"/"error" events carry no data — skip them.
+          const raw = (e as MessageEvent).data;
+          if (!raw) return;
+          apply({ type: t, ...JSON.parse(raw) });
+        });
       }
       es.addEventListener("run_completed", () => es.close());
       es.addEventListener("run_failed", () => es.close());
