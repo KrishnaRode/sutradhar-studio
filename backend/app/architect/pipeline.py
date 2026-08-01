@@ -100,7 +100,7 @@ class ArchitectPipeline:
             return
 
         self._init_job(reasoning)
-        yield _ev("job", job_id=self.job_id, model=reasoning)
+        yield _ev("job", job_id=self.job_id, model=reasoning, started_at=time.time())
 
         stage_outputs: dict[str, Any] = {}
         try:

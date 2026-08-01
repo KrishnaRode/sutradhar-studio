@@ -21,6 +21,8 @@ export interface ArchitectState {
   stages: StageState[];
   concepts: ConceptEvent[];
   model?: string;
+  startedAt?: number; // epoch ms when the run began (server clock)
+  endedAt?: number; // epoch ms when it finished
   error?: { message: string; hint?: string };
   done?: { status: string; concepts: number; framework: string };
 }
@@ -49,8 +51,12 @@ export function useArchitectStream(projectId: string) {
       }));
     });
     es.addEventListener("job", (e) => {
-      const d = JSON.parse((e as MessageEvent).data);
-      setState((s) => ({ ...s, model: d.model }));
+      const raw = (e as MessageEvent).data;
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      // Server clock start — accurate even when reattaching to an in-progress run.
+      const startedAt = d.started_at ? Math.round(d.started_at * 1000) : Date.now();
+      setState((s) => ({ ...s, model: d.model, startedAt, endedAt: undefined }));
     });
     es.addEventListener("stage", (e) => {
       const d = JSON.parse((e as MessageEvent).data);
@@ -69,8 +75,10 @@ export function useArchitectStream(projectId: string) {
       setState((s) => ({ ...s, concepts: [...s.concepts, { concept_type: d.concept_type, names: d.names }] }));
     });
     es.addEventListener("done", (e) => {
-      const d = JSON.parse((e as MessageEvent).data);
-      setState((s) => ({ ...s, running: false, done: d }));
+      const raw = (e as MessageEvent).data;
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      setState((s) => ({ ...s, running: false, done: d, endedAt: Date.now() }));
       es.close();
     });
     es.addEventListener("error", (e) => {
@@ -78,9 +86,9 @@ export function useArchitectStream(projectId: string) {
       if (msg) {
         try {
           const d = JSON.parse(msg);
-          setState((s) => ({ ...s, running: false, error: { message: d.message, hint: d.hint } }));
+          setState((s) => ({ ...s, running: false, endedAt: Date.now(), error: { message: d.message, hint: d.hint } }));
         } catch {
-          setState((s) => ({ ...s, running: false, error: { message: "Stream error" } }));
+          setState((s) => ({ ...s, running: false, endedAt: Date.now(), error: { message: "Stream error" } }));
         }
       } else if (esRef.current?.readyState === EventSource.CLOSED) {
         setState((s) => (s.done ? s : { ...s, running: false }));

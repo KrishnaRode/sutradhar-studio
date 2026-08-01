@@ -12,6 +12,7 @@ import { CONCEPTS, GROUP_TO_TYPE } from "@/lib/concepts";
 import { ConceptGlyph } from "@/components/ui/ConceptGlyph";
 import { useArchitectStream } from "@/hooks/useArchitectStream";
 import { Clarifications } from "@/components/architect/Clarifications";
+import { ElapsedTimer } from "@/components/architect/ElapsedTimer";
 import type { ConceptType } from "@/lib/types";
 
 function ArchitectInner() {
@@ -39,6 +40,8 @@ function ArchitectInner() {
   }, [state.done, id, qc]);
 
   const req = spec?.requirement;
+  const stageIndex = state.stages.findIndex((s) => s.status === "running");
+  const runningStage = stageIndex >= 0 ? state.stages[stageIndex] : null;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -53,8 +56,14 @@ function ArchitectInner() {
               <h1 className="mt-0.5 text-lg font-semibold">
                 {state.running ? "Designing your architecture…" : "Architecture"}
               </h1>
+              {state.running && runningStage && (
+                <div className="mt-0.5 text-xs text-muted">
+                  {runningStage.label} · stage {stageIndex + 1} of {state.stages.length}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
+              <ElapsedTimer startedAt={state.startedAt} endedAt={state.endedAt} running={state.running} />
               {state.model && <span className="chip">{state.model}</span>}
               <button className="btn-outline text-sm disabled:opacity-40" disabled={state.running} onClick={() => start(true)}>
                 <RefreshCw size={14} className={state.running ? "animate-spin" : ""} /> Re-run
