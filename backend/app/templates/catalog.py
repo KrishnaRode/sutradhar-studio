@@ -1,0 +1,236 @@
+"""Template catalog + the fully-built Invoice Approval demonstration project.
+
+The demo is assembled deterministically (no model) so it is always available offline and
+showcases every concept type: AI Worker, deterministic Skill, Rule, Human approval,
+Knowledge, and Outputs.
+"""
+
+from __future__ import annotations
+
+from ..models.enums import (
+    ConnectionKind,
+    Framework,
+    KnowledgeSource,
+    ManagerMode,
+    OutputFormat,
+    OutputProfile,
+    RiskTier,
+    TriggerKind,
+    WorkerType,
+)
+from ..models.spec import (
+    Brain,
+    Connection,
+    Decision,
+    Human,
+    IOContract,
+    Knowledge,
+    Manager,
+    Meta,
+    Output,
+    ProjectSpec,
+    RequirementSpec,
+    Rule,
+    Skill,
+    Technology,
+    Trigger,
+    Worker,
+)
+from ..projects.repository import slugify
+from ..projects.service import _layered_layout
+from ..validation.validator import validate_spec
+
+TEMPLATE_CATALOG = [
+    {"key": "invoice-approval", "name": "Invoice Approval System",
+     "summary": "Extract invoice fields, validate the vendor, gate large amounts behind finance approval, persist, and generate an audit report.",
+     "concepts": 8, "highlights": ["AI Worker", "Rule", "Human approval", "Deterministic Skill"], "featured": True},
+    {"key": "research-assistant", "name": "Research Assistant",
+     "summary": "Plan a query, search sources, synthesize a cited answer.",
+     "concepts": 5, "highlights": ["AI Worker", "Web search Skill", "Knowledge"]},
+    {"key": "document-qa", "name": "Document Q&A",
+     "summary": "Answer questions grounded in uploaded documents with citations.",
+     "concepts": 4, "highlights": ["Knowledge", "AI Worker"]},
+    {"key": "customer-support", "name": "Customer Support",
+     "summary": "Classify a ticket, retrieve docs, draft a reply, human-approve before send.",
+     "concepts": 7, "highlights": ["Rule", "Human approval", "Knowledge"]},
+    {"key": "sql-analyst", "name": "SQL Analyst",
+     "summary": "Turn a question into SQL, run it read-only, explain the result.",
+     "concepts": 5, "highlights": ["Hybrid Worker", "SQL Skill"]},
+    {"key": "content-team", "name": "Content Creation Team",
+     "summary": "Outline, draft, edit, and fact-check with a coordinating manager.",
+     "concepts": 6, "highlights": ["Manager", "Parallel Workers"]},
+    {"key": "code-review", "name": "Code Review System",
+     "summary": "Diff intake, static checks, AI review, severity ranking.",
+     "concepts": 6, "highlights": ["Deterministic Skill", "AI Worker"]},
+    {"key": "proposal-generator", "name": "Proposal Generator",
+     "summary": "Read an RFP, draft sections, assemble a document.",
+     "concepts": 6, "highlights": ["Knowledge", "DOCX Output"]},
+    {"key": "agri-assistant", "name": "Local Agriculture Assistant",
+     "summary": "Answer farming questions locally with retrieval and simple rules.",
+     "concepts": 5, "highlights": ["Knowledge", "Rule"]},
+    {"key": "human-approval", "name": "Human Approval Workflow",
+     "summary": "A minimal template demonstrating a pause-for-human step and resume.",
+     "concepts": 4, "highlights": ["Human approval", "Trigger"]},
+]
+
+
+def build_template(key: str) -> ProjectSpec:
+    if key == "invoice-approval":
+        return _invoice_approval()
+    raise ValueError(f"Template '{key}' is not yet available as a full build.")
+
+
+def _invoice_approval() -> ProjectSpec:
+    spec = ProjectSpec(
+        meta=Meta(
+            name="Invoice Approval System",
+            slug=slugify("Invoice Approval System"),
+            tagline="Local invoice processing with finance approval and audit trail",
+            description=(
+                "Accepts PDF invoices, extracts fields, validates the vendor, gates amounts "
+                "over ₹50,000 behind finance approval, persists results, and generates an audit report."
+            ),
+        ),
+        requirement=RequirementSpec(
+            raw=(
+                "Build a local invoice-processing application that accepts PDF invoices, extracts "
+                "invoice fields, validates the vendor, checks the amount, asks finance for approval "
+                "when the value exceeds ₹50,000, stores the result, and generates an audit report."
+            ),
+            goal="Process PDF invoices and route high-value ones through finance approval.",
+            users=["finance analyst", "accounts payable"],
+            inputs=["PDF invoice"],
+            outputs=["audit report", "persisted invoice record"],
+            business_rules=["amount > 50000 requires finance approval"],
+            data_sources=["vendor master"],
+            integrations=["ERP (optional)"],
+            constraints={"local_only": True, "security": ["no external upload of invoices"]},
+            human_approvals=["finance approval above ₹50,000"],
+            persistence=["invoice results", "audit log"],
+            deployment="backend-api",
+        ),
+        technology=Technology(
+            framework=Framework.STATE_MACHINE,
+            framework_reason=(
+                "The flow branches on an amount threshold and pauses for a human approval before "
+                "persistence — a small state machine handles the branch + pause + resume cleanly "
+                "without the weight of a full graph framework."
+            ),
+            stack=["fastapi", "pydantic", "sqlite", "ollama"],
+            output_profile=OutputProfile.BACKEND_API,
+        ),
+    )
+
+    trigger = Trigger(name="invoice_upload", display_name="Invoice Upload",
+                      description="A finance user uploads a PDF invoice.",
+                      kind=TriggerKind.FILE_UPLOAD)
+    manager = Manager(name="orchestrator", display_name="Orchestrator",
+                      description="Coordinates extraction, validation, approval and reporting.",
+                      mode=ManagerMode.DETERMINISTIC, strategy="state-machine")
+
+    pdf_skill = Skill(name="pdf_parse", display_name="PDF Parse",
+                      capability="Extract text/layout from a PDF invoice.",
+                      risk=RiskTier.LOW, dry_run_supported=False)
+    vendor_skill = Skill(name="vendor_lookup", display_name="Vendor Validation",
+                         capability="Check the extracted vendor against the vendor master (read-only).",
+                         risk=RiskTier.LOW)
+    erp_skill = Skill(name="erp_update", display_name="ERP Update",
+                      capability="Write the approved invoice to the ERP system.",
+                      risk=RiskTier.HIGH, requires_approval=True, dry_run_supported=True)
+
+    vendor_master = Knowledge(name="vendor_master", display_name="Vendor Master",
+                              description="Approved vendors and their identifiers.",
+                              source=KnowledgeSource.DB, citations=False)
+
+    extractor = Worker(
+        name="invoice_extractor", display_name="Invoice Extraction Worker",
+        description="Turns a raw PDF into structured, validated invoice fields.",
+        responsibility="Extract vendor, amount, date and line items from a PDF invoice.",
+        goal="Given a PDF path, return {vendor, amount, currency, date, line_items} as JSON.",
+        category="extraction", worker_type=WorkerType.AI,
+        brain=Brain(system_instruction="Extract structured invoice fields from PDF text. Return strict JSON."),
+        skills=[pdf_skill.id],
+        outputs=IOContract(format="json", validation="strict",
+                           schema={"type": "object", "required": ["vendor", "amount"]}),
+    )
+    vendor_worker = Worker(
+        name="vendor_validator", display_name="Vendor Validation Worker",
+        description="Confirms the vendor exists and is active.",
+        responsibility="Validate the extracted vendor against the vendor master.",
+        goal="Return {valid: bool, vendor_id, reason}.",
+        category="validation", worker_type=WorkerType.HYBRID,
+        brain=Brain(system_instruction="Match the vendor name to the master list; flag mismatches."),
+        skills=[vendor_skill.id], knowledge=[vendor_master.id],
+    )
+    persist_worker = Worker(
+        name="persistence", display_name="Persistence Worker",
+        description="Stores the invoice result and decision.",
+        responsibility="Persist the invoice record and approval decision to the database.",
+        goal="Write a durable record; return the stored id.",
+        category="persistence", worker_type=WorkerType.DETERMINISTIC,
+    )
+    audit_worker = Worker(
+        name="audit_reporter", display_name="Audit Report Worker",
+        description="Generates a human-readable audit report of the decision trail.",
+        responsibility="Produce an audit report summarizing extraction, validation and approval.",
+        goal="Return a markdown audit report.",
+        category="reporting", worker_type=WorkerType.AI,
+        brain=Brain(system_instruction="Summarize the invoice decision trail into a clear audit report."),
+    )
+
+    amount_rule = Rule(name="amount_threshold", display_name="Amount > ₹50,000?",
+                       description="High-value invoices require finance approval.",
+                       expression="amount > 50000")
+    finance = Human(name="finance_approval", display_name="Finance Approval",
+                    description="Finance approves or rejects high-value invoices.",
+                    actions=["approve", "reject", "request revision"])
+
+    audit_output = Output(name="audit_report", display_name="Audit Report",
+                          description="The generated audit report.", format=OutputFormat.MARKDOWN)
+    record_output = Output(name="invoice_record", display_name="Invoice Record",
+                           description="The persisted invoice + decision.", format=OutputFormat.DB)
+
+    spec.concepts.triggers = [trigger]
+    spec.concepts.managers = [manager]
+    spec.concepts.skills = [pdf_skill, vendor_skill, erp_skill]
+    spec.concepts.knowledge = [vendor_master]
+    spec.concepts.workers = [extractor, vendor_worker, persist_worker, audit_worker]
+    spec.concepts.rules = [amount_rule]
+    spec.concepts.humans = [finance]
+    spec.concepts.outputs = [audit_output, record_output]
+
+    # Wire the flow.
+    def c(src, tgt, kind=ConnectionKind.FLOW, label=None):
+        return Connection(source=src.id, target=tgt.id, kind=kind, label=label)
+
+    amount_rule.branch_true = finance.id
+    amount_rule.branch_false = persist_worker.id
+    finance.resume_target = persist_worker.id
+
+    spec.connections = [
+        c(trigger, manager),
+        c(manager, extractor),
+        c(extractor, vendor_worker),
+        c(vendor_worker, amount_rule),
+        c(amount_rule, finance, ConnectionKind.APPROVAL, "amount > 50000"),
+        c(amount_rule, persist_worker, ConnectionKind.FLOW, "≤ 50000"),
+        c(finance, persist_worker, ConnectionKind.FLOW, "approved"),
+        c(persist_worker, audit_worker),
+        c(persist_worker, record_output),
+        c(audit_worker, audit_output),
+    ]
+
+    spec.decisions = [
+        Decision(topic="Amount check", decision="Implemented as a deterministic Rule",
+                 reason="A threshold comparison must not depend on a language model."),
+        Decision(topic="Finance approval", decision="Human approval before persistence",
+                 reason="High-value invoices carry financial risk and need human sign-off."),
+        Decision(topic="ERP update", decision="High-risk Skill, disabled by default, approval required",
+                 reason="Writing to an external system is an irreversible external mutation."),
+        Decision(topic="Vendor validation", decision="Deterministic lookup, not an AI Worker",
+                 reason="Matching against a known list is a database lookup, not reasoning."),
+    ]
+
+    _layered_layout(spec)
+    spec.validation = validate_spec(spec)
+    return spec

@@ -1,0 +1,105 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import { architectStreamUrl } from "@/lib/api";
+
+export interface StageState {
+  key: string;
+  label: string;
+  status: "pending" | "running" | "done";
+  insight?: string;
+  ms?: number;
+}
+
+export interface ConceptEvent {
+  concept_type: string;
+  names: string[];
+}
+
+export interface ArchitectState {
+  running: boolean;
+  stages: StageState[];
+  concepts: ConceptEvent[];
+  model?: string;
+  error?: { message: string; hint?: string };
+  done?: { status: string; concepts: number; framework: string };
+}
+
+const EMPTY: ArchitectState = { running: false, stages: [], concepts: [] };
+
+export function useArchitectStream(projectId: string) {
+  const [state, setState] = useState<ArchitectState>(EMPTY);
+  const esRef = useRef<EventSource | null>(null);
+
+  const start = useCallback(() => {
+    esRef.current?.close();
+    setState({ running: true, stages: [], concepts: [] });
+    const es = new EventSource(architectStreamUrl(projectId));
+    esRef.current = es;
+
+    es.addEventListener("open", (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      setState((s) => ({
+        ...s,
+        stages: d.stages.map((st: { key: string; label: string }) => ({ ...st, status: "pending" as const })),
+      }));
+    });
+    es.addEventListener("job", (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      setState((s) => ({ ...s, model: d.model }));
+    });
+    es.addEventListener("stage", (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      setState((s) => {
+        const stages = s.stages.map((st) =>
+          st.key === d.stage ? { ...st, status: "done" as const, insight: d.insight } : st,
+        );
+        // mark the next pending stage as running
+        const nextIdx = stages.findIndex((st) => st.status === "pending");
+        if (nextIdx >= 0) stages[nextIdx] = { ...stages[nextIdx], status: "running" };
+        return { ...s, stages };
+      });
+    });
+    es.addEventListener("concept", (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      setState((s) => ({ ...s, concepts: [...s.concepts, { concept_type: d.concept_type, names: d.names }] }));
+    });
+    es.addEventListener("done", (e) => {
+      const d = JSON.parse((e as MessageEvent).data);
+      setState((s) => ({ ...s, running: false, done: d }));
+      es.close();
+    });
+    es.addEventListener("error", (e) => {
+      const msg = (e as MessageEvent).data;
+      if (msg) {
+        try {
+          const d = JSON.parse(msg);
+          setState((s) => ({ ...s, running: false, error: { message: d.message, hint: d.hint } }));
+        } catch {
+          setState((s) => ({ ...s, running: false, error: { message: "Stream error" } }));
+        }
+      } else if (esRef.current?.readyState === EventSource.CLOSED) {
+        setState((s) => (s.done ? s : { ...s, running: false }));
+      }
+      es.close();
+    });
+    // Mark first stage running immediately for perceived responsiveness.
+    setTimeout(() => {
+      setState((s) => {
+        if (s.stages.length && s.stages[0].status === "pending") {
+          const stages = [...s.stages];
+          stages[0] = { ...stages[0], status: "running" };
+          return { ...s, stages };
+        }
+        return s;
+      });
+    }, 50);
+  }, [projectId]);
+
+  const stop = useCallback(() => {
+    esRef.current?.close();
+    setState((s) => ({ ...s, running: false }));
+  }, []);
+
+  return { state, start, stop };
+}

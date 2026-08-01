@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ----------------------------------------------------------------------------
+   Design tokens. One set of semantic variables powers both themes. Components
+   reference tokens (bg, surface, accent, concept colors) — never raw hex.
+---------------------------------------------------------------------------- */
+:root {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
+  --r-sm: 6px;
+  --r: 9px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+
+  /* Dark theme (default). Deep charcoal, layered surfaces, not pure black. */
+  --bg: 13 15 20;
+  --surface: 19 22 29;
+  --surface-2: 25 29 38;
+  --surface-3: 32 37 48;
+  --border: 40 46 58;
+  --border-strong: 58 66 82;
+  --fg: 233 237 244;
+  --muted: 150 160 178;
+  --faint: 98 108 128;
+
+  --accent: 45 212 191;      /* teal */
+  --accent-2: 79 70 229;     /* indigo */
+  --accent-fg: 6 12 14;
+
+  --c-manager: 129 140 248;  /* indigo-400 */
+  --c-worker: 45 212 191;    /* teal */
+  --c-skill: 251 191 36;     /* amber */
+  --c-knowledge: 56 189 248; /* sky */
+  --c-rule: 244 114 182;     /* pink */
+  --c-human: 167 139 250;    /* violet */
+  --c-trigger: 74 222 128;   /* green */
+  --c-output: 148 163 184;   /* slate */
+
+  --s-ok: 52 211 153;
+  --s-warn: 251 191 36;
+  --s-danger: 248 113 113;
+
+  --e1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --e2: 0 6px 18px -6px rgb(0 0 0 / 0.45);
+  --e3: 0 20px 48px -12px rgb(0 0 0 / 0.6);
+
+  --grid: 40 46 58;
+}
+
+.light {
+  /* Warm off-white surfaces, strong contrast, minimal shadow. */
+  --bg: 246 244 240;
+  --surface: 255 255 255;
+  --surface-2: 249 247 243;
+  --surface-3: 241 238 232;
+  --border: 224 220 212;
+  --border-strong: 200 194 184;
+  --fg: 28 30 36;
+  --muted: 92 98 110;
+  --faint: 140 146 158;
+
+  --accent: 13 148 136;      /* teal-600 for contrast on light */
+  --accent-2: 79 70 229;
+  --accent-fg: 255 255 255;
+
+  --c-manager: 99 102 241;
+  --c-worker: 13 148 136;
+  --c-skill: 217 119 6;
+  --c-knowledge: 2 132 199;
+  --c-rule: 219 39 119;
+  --c-human: 124 58 237;
+  --c-trigger: 22 163 74;
+  --c-output: 100 116 139;
+
+  --s-ok: 5 150 105;
+  --s-warn: 202 138 4;
+  --s-danger: 220 38 38;
+
+  --e1: 0 1px 2px rgb(20 20 20 / 0.06);
+  --e2: 0 6px 18px -8px rgb(20 20 20 / 0.14);
+  --e3: 0 20px 48px -16px rgb(20 20 20 / 0.2);
+
+  --grid: 224 220 212;
+}
+
+* {
+  border-color: rgb(var(--border));
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.28);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-strong));
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--faint));
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Reusable component classes
+--------------------------------------------------------------------------- */
+@layer components {
+  .card {
+    @apply rounded-lg border border-border bg-surface shadow-e1;
+  }
+  .glass {
+    background: rgb(var(--surface) / 0.72);
+    backdrop-filter: blur(16px) saturate(1.4);
+    @apply border border-border;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium
+           transition-colors duration-fast select-none;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-accent-fg hover:opacity-90 shadow-e1;
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:text-fg hover:bg-surface-2;
+  }
+  .btn-outline {
+    @apply btn border border-border-strong text-fg hover:bg-surface-2;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2
+           px-2.5 py-1 text-xs font-medium text-muted;
+  }
+  .input {
+    @apply w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg
+           placeholder:text-faint outline-none focus:border-accent focus:ring-2 focus:ring-accent/25;
+  }
+  .label {
+    @apply text-xs font-medium uppercase tracking-wide text-faint;
+  }
+  .grid-bg {
+    background-image: radial-gradient(rgb(var(--grid) / 0.6) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+}
