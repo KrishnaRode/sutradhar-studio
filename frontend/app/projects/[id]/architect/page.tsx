@@ -22,7 +22,15 @@ function ArchitectInner() {
   const { data: spec } = useQuery({ queryKey: ["project", id], queryFn: () => api.getProject(id) });
 
   useEffect(() => {
-    if (params.get("run") === "1") start();
+    // Auto-run when arriving with ?run=1, or reattach if a run is already in progress
+    // (reload-safe — the backend tails the existing run instead of restarting).
+    if (params.get("run") === "1") {
+      start();
+      return;
+    }
+    api.architectStatus(id).then((s) => {
+      if (s.running) start();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -48,7 +56,7 @@ function ArchitectInner() {
             </div>
             <div className="flex items-center gap-2">
               {state.model && <span className="chip">{state.model}</span>}
-              <button className="btn-outline text-sm disabled:opacity-40" disabled={state.running} onClick={start}>
+              <button className="btn-outline text-sm disabled:opacity-40" disabled={state.running} onClick={() => start(true)}>
                 <RefreshCw size={14} className={state.running ? "animate-spin" : ""} /> Re-run
               </button>
             </div>
@@ -144,7 +152,7 @@ function ArchitectInner() {
               <p className="max-w-sm text-xs text-muted">
                 Run the architect to turn this project&apos;s requirement into a visual architecture.
               </p>
-              <button className="btn-primary text-sm" onClick={start}>
+              <button className="btn-primary text-sm" onClick={() => start()}>
                 <Sparkles size={15} /> Run the architect
               </button>
             </div>

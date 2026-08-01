@@ -95,6 +95,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ instruction }),
     }).then(j<{ applied: string[]; spec: ProjectSpec }>),
+  architectStatus: (id: string) =>
+    req(`/api/projects/${id}/architect/status`).then(j<{ running: boolean }>),
 
   // templates
   templates: () => req("/api/templates").then(j<{ templates: TemplateInfo[] }>).then((d) => d.templates),
@@ -152,4 +154,5 @@ export interface VersionDiff {
   connections: { from: number; to: number };
 }
 
-export const architectStreamUrl = (id: string) => `/api/projects/${id}/architect/stream`;
+export const architectStreamUrl = (id: string, restart = false) =>
+  `/api/projects/${id}/architect/stream${restart ? "?restart=1" : ""}`;

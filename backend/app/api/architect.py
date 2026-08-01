@@ -9,8 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from ..architect import prompts
-from ..architect.pipeline import ArchitectPipeline
+from ..architect import prompts, runner
 from ..models.enums import TaskCategory
 from ..projects.service import ProjectService
 from ..providers.ollama import OllamaClient, OllamaError
@@ -28,13 +27,13 @@ def _sse(event: str, data: dict[str, Any]) -> str:
 
 
 @router.get("/{project_id}/architect/stream")
-async def architect_stream(project_id: str) -> StreamingResponse:
-    pipeline = ArchitectPipeline(project_id)
-
+async def architect_stream(project_id: str, restart: bool = False) -> StreamingResponse:
     async def gen() -> AsyncIterator[str]:
         yield _sse("open", {"stages": [{"key": key, "label": label} for key, label in _stage_labels()]})
         try:
-            async for evt in pipeline.run():
+            # Tail the background runner: attaches to an in-progress run (reload-safe),
+            # or starts one. `restart=1` forces a fresh run (the Re-run button).
+            async for evt in runner.tail(project_id, restart_run=restart):
                 yield _sse(evt["event"], evt["data"])
         except Exception as exc:  # noqa: BLE001
             yield _sse("error", {"message": f"Unexpected failure: {exc}"})
@@ -44,6 +43,11 @@ async def architect_stream(project_id: str) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
     )
+
+
+@router.get("/{project_id}/architect/status")
+async def architect_status(project_id: str) -> dict:
+    return {"running": runner.is_running(project_id)}
 
 
 @router.get("/{project_id}/architect/job")

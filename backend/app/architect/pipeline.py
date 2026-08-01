@@ -77,7 +77,9 @@ class ArchitectPipeline:
         router = await ModelRouter.load(self._overrides())
         reasoning = router.resolve(TaskCategory.ARCHITECTURE_PLANNING).model
         extraction = router.resolve(TaskCategory.STRUCTURED_EXTRACTION).model
-        fast = router.resolve(TaskCategory.FAST_CHAT).model
+        # Light stages (clarify) use the smallest installed model for speed; heavy
+        # planning/generation stays on the reasoning model for quality.
+        fast = router.smallest() or router.resolve(TaskCategory.FAST_CHAT).model
 
         if not reasoning:
             yield _ev(

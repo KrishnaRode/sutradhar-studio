@@ -69,6 +69,12 @@ class ModelRouter:
     def routing_table(self) -> list[RouteChoice]:
         return [self.resolve(t) for t in TaskCategory]
 
+    def smallest(self) -> str | None:
+        """The smallest installed model — fastest for light stages (clarify, summaries)."""
+        if not self.installed:
+            return None
+        return min(self.installed, key=lambda m: m.size).name
+
     def _match(self, pref: str) -> str | None:
         # Exact match first, then prefix (so 'qwen3-coder' matches 'qwen3-coder:latest').
         for name in self.names:

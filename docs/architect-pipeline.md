@@ -33,7 +33,12 @@ to the UI over SSE so the user sees value within seconds.
 - **Repair loop**: on validation failure, one focused re-ask including the validation
   error; bounded retries; honest failure surfaced to the UI, never a silent fallback.
 - **Model routing**: stages 1–6 use the reasoning model (`qwen2.5:7b-instruct` /
-  `qwen3:14b`); stage 7 uses the fast model. Stage 8 is pure Python — no model.
+  `qwen3:14b`); stage 7 (clarify) uses the **smallest installed model** (`llama3.2:3b`
+  here) for speed. Stage 8 is pure Python — no model.
+- **Reload-safe execution**: the pipeline runs as a background task (`architect/runner.py`)
+  that survives client disconnects and buffers events in memory. Opening the stream
+  **attaches** to an in-progress run and replays it — reloading the page never restarts the
+  pipeline. `?restart=1` (the Re-run button) forces a fresh run.
 - **Offline-real**: if no model is installed, the pipeline refuses clearly and points the
   user to `ollama pull`, rather than fabricating an architecture.
 

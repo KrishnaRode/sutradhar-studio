@@ -31,10 +31,10 @@ export function useArchitectStream(projectId: string) {
   const [state, setState] = useState<ArchitectState>(EMPTY);
   const esRef = useRef<EventSource | null>(null);
 
-  const start = useCallback(() => {
+  const start = useCallback((restart = false) => {
     esRef.current?.close();
     setState({ running: true, stages: [], concepts: [] });
-    const es = new EventSource(architectStreamUrl(projectId));
+    const es = new EventSource(architectStreamUrl(projectId, restart));
     esRef.current = es;
 
     es.addEventListener("open", (e) => {
