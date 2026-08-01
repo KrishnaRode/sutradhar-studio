@@ -81,6 +81,14 @@ function ArchitectInner() {
             </div>
           )}
 
+          {/* Connecting — running but no stages received yet */}
+          {state.running && state.stages.length === 0 && !state.error && (
+            <div className="card mb-4 flex items-center gap-3 p-4 text-sm text-muted">
+              <Loader2 size={16} className="animate-spin text-accent" />
+              Connecting to the local model and preparing the pipeline…
+            </div>
+          )}
+
           {/* Stages */}
           {state.stages.length > 0 && (
             <div className="card mb-4 divide-y divide-border">

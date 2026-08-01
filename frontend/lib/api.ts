@@ -154,5 +154,14 @@ export interface VersionDiff {
   connections: { from: number; to: number };
 }
 
+// SSE (EventSource) connects DIRECTLY to the backend, bypassing the Next.js dev proxy.
+// The dev proxy buffers streaming responses, which stalls Server-Sent Events in the
+// browser (curl works because it uses a fresh connection). CORS on the backend allows
+// http://localhost:3000, so cross-origin EventSource works. Regular fetch API calls
+// still go through the /api rewrite (buffering is fine for non-streaming requests).
+export const SSE_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+
 export const architectStreamUrl = (id: string, restart = false) =>
-  `/api/projects/${id}/architect/stream${restart ? "?restart=1" : ""}`;
+  `${SSE_BASE}/api/projects/${id}/architect/stream${restart ? "?restart=1" : ""}`;
+
+export const runStreamUrl = (runId: string) => `${SSE_BASE}/api/runs/${runId}/stream`;

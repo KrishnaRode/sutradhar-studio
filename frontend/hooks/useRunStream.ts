@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { runStreamUrl } from "@/lib/api";
 
 export interface RunEvent {
   seq?: number;
@@ -86,7 +87,7 @@ export function useRunStream(projectId: string) {
   const openStream = useCallback(
     (runId: string) => {
       esRef.current?.close();
-      const es = new EventSource(`/api/runs/${runId}/stream`);
+      const es = new EventSource(runStreamUrl(runId));
       esRef.current = es;
       for (const t of EVENT_TYPES) {
         es.addEventListener(t, (e) => {
