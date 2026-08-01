@@ -186,6 +186,54 @@ async def list_versions(project_id: str) -> dict:
                              for r in rows]}
 
 
+@router.post("/{project_id}/versions/{number}/restore")
+async def restore_version(project_id: str, number: int) -> dict:
+    from ..models.spec import ProjectSpec
+
+    with session_scope() as s:
+        svc = ProjectService(s)
+        rows = {r.number: r for r in svc.repo.list_versions(project_id)}
+        if number not in rows:
+            raise HTTPException(status_code=404, detail="Version not found")
+        restored = ProjectSpec.model_validate(rows[number].spec_json)
+        restored.id = project_id  # keep identity; restore content only
+        svc.repo.save(restored)
+        return restored.model_dump(mode="json", by_alias=True)
+
+
+@router.get("/{project_id}/versions/{a}/diff/{b}")
+async def diff_versions(project_id: str, a: int, b: int) -> dict:
+    from ..models.spec import ProjectSpec
+
+    with session_scope() as s:
+        rows = {r.number: r for r in ProjectService(s).repo.list_versions(project_id)}
+        if a not in rows or b not in rows:
+            raise HTTPException(status_code=404, detail="Version not found")
+        spec_a = ProjectSpec.model_validate(rows[a].spec_json)
+        spec_b = ProjectSpec.model_validate(rows[b].spec_json)
+    return _diff(spec_a, spec_b)
+
+
+def _diff(a, b) -> dict:
+    names_a = {c.name for grp in _all_groups(a) for c in grp}
+    names_b = {c.name for grp in _all_groups(b) for c in grp}
+    return {
+        "from": a.version.number,
+        "to": b.version.number,
+        "added": sorted(names_b - names_a),
+        "removed": sorted(names_a - names_b),
+        "concept_count": {"from": a.concepts.count(), "to": b.concepts.count()},
+        "framework": {"from": a.technology.framework.value, "to": b.technology.framework.value,
+                      "changed": a.technology.framework != b.technology.framework},
+        "connections": {"from": len(a.connections), "to": len(b.connections)},
+    }
+
+
+def _all_groups(spec):
+    c = spec.concepts
+    return [c.managers, c.workers, c.skills, c.knowledge, c.rules, c.humans, c.triggers, c.outputs]
+
+
 def _summary(spec) -> dict:
     return {
         "id": spec.id,

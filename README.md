@@ -87,7 +87,9 @@ See [docs/architecture.md](docs/architecture.md).
 
 ## Roadmap
 
-Foundation · Canvas · Ollama · **Architect** · Execution · Generation · Export/Versions · Polish.
+All eight slices are in: Foundation · Canvas · Ollama · Architect · Execution ·
+Generation · Export/Versions · Polish. The full loop works end to end — describe →
+architect → edit → run (with human approval) → generate a standalone repo → export.
 See [docs/milestones.md](docs/milestones.md).
 
 ## License

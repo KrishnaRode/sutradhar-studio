@@ -100,6 +100,56 @@ export const api = {
   templates: () => req("/api/templates").then(j<{ templates: TemplateInfo[] }>).then((d) => d.templates),
   instantiateTemplate: (key: string) =>
     req(`/api/templates/${key}/instantiate`, { method: "POST" }).then(j<ProjectSpec>),
+
+  // generation + export
+  generate: (id: string) =>
+    req(`/api/projects/${id}/generate`, { method: "POST" }).then(j<GenerationResult>),
+  manifest: (id: string) =>
+    req(`/api/projects/${id}/generated`).then(j<{ manifest: { path: string; size: number }[] }>),
+  readGeneratedFile: (id: string, path: string) =>
+    req(`/api/projects/${id}/generated/file?path=${encodeURIComponent(path)}`).then(
+      j<{ path: string; content: string }>,
+    ),
+  exportZipUrl: (id: string) => `/api/projects/${id}/export/zip`,
+  exportSpecUrl: (id: string) => `/api/projects/${id}/spec`,
+
+  // versions
+  versions: (id: string) =>
+    req(`/api/projects/${id}/versions`).then(j<{ versions: VersionInfo[] }>).then((d) => d.versions),
+  snapshot: (id: string, name: string, notes = "") =>
+    req(`/api/projects/${id}/versions`, { method: "POST", body: JSON.stringify({ name, notes }) }).then(
+      j<{ number: number }>,
+    ),
+  restoreVersion: (id: string, number: number) =>
+    req(`/api/projects/${id}/versions/${number}/restore`, { method: "POST" }).then(j<ProjectSpec>),
+  diffVersions: (id: string, a: number, b: number) =>
+    req(`/api/projects/${id}/versions/${a}/diff/${b}`).then(j<VersionDiff>),
 };
+
+export interface GenerationResult {
+  status: string;
+  file_count: number;
+  static: { status: string; files_checked: number; issues: { file?: string; message: string }[] };
+  runtime: { status: string; output: string; issues: { message: string }[] };
+  manifest: { path: string; size: number }[];
+}
+
+export interface VersionInfo {
+  number: number;
+  name: string;
+  notes: string;
+  parent?: number | null;
+  created_at: string;
+}
+
+export interface VersionDiff {
+  from: number;
+  to: number;
+  added: string[];
+  removed: string[];
+  concept_count: { from: number; to: number };
+  framework: { from: string; to: string; changed: boolean };
+  connections: { from: number; to: number };
+}
 
 export const architectStreamUrl = (id: string) => `/api/projects/${id}/architect/stream`;
