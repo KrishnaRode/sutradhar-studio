@@ -77,7 +77,7 @@ class ModelRouter:
 
     def vision_model(self) -> str | None:
         """First installed multimodal (vision) model, if any. Prefer more accurate models."""
-        prefs = ["llava", "llama3.2-vision", "minicpm-v", "bakllava", "qwen2-vl", "moondream"]
+        prefs = ["qwen2.5vl", "qwen2-vl", "minicpm-v", "llama3.2-vision", "llava", "bakllava", "moondream"]
         for pref in prefs:
             for name in self.names:
                 if name.split(":")[0] == pref or name.startswith(pref):
