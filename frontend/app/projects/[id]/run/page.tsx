@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Cpu,
   Database,
+  FileDown,
   Loader2,
   Play,
   UserCheck,
@@ -152,6 +153,18 @@ export default function RunPage() {
                   <CheckCircle2 size={14} /> Workflow completed{state.tokens ? ` · ${state.tokens} tokens` : ""}
                 </div>
               )}
+              {state.files.length > 0 && (
+                <div className="mt-2 rounded-md border border-border bg-surface-2 px-3 py-2.5">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-fg">
+                    <FileDown size={13} className="text-accent" /> Files written
+                  </div>
+                  {state.files.map((f) => (
+                    <div key={f.path} className="font-mono text-[11px] text-muted">
+                      {shortPath(f.path)} <span className="text-faint">· {(f.bytes / 1024).toFixed(1)} KB</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {state.status === "failed" && (
                 <div className="mt-2 flex items-center gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
                   <AlertTriangle size={14} /> {state.error}
@@ -181,16 +194,22 @@ const EVENT_META: Record<string, { icon: typeof Zap; text: (e: RunEvent) => stri
   node_started: { icon: ChevronRight, text: (e) => e.label ?? "Started", muted: true },
   node_completed: { icon: Check, text: (e) => `${e.label} completed` },
   node_failed: { icon: XCircle, text: (e) => `${e.label} failed` },
-  skill_called: { icon: Wrench, text: (e) => `Skill: ${e.label}` },
-  knowledge_retrieved: { icon: Database, text: (e) => `Retrieved knowledge` },
+  skill_called: { icon: Wrench, text: (e) => `Skill: ${e.label}${e.payload?.simulated ? " (simulated)" : ""}` },
+  knowledge_retrieved: { icon: Database, text: () => `Retrieved knowledge` },
   model_requested: { icon: Cpu, text: (e) => `Model: ${e.payload?.model ?? ""} (${e.payload?.tokens ?? 0} tok)` },
   output_validated: { icon: CheckCircle2, text: () => "Output validated", muted: true },
+  file_written: { icon: FileDown, text: (e) => `Wrote file → ${shortPath(e.payload?.path as string)}` },
   rule_unresolved: { icon: AlertTriangle, text: (e) => `Rule unresolved: ${e.label}` },
   human_requested: { icon: UserCheck, text: (e) => `Awaiting: ${e.label}` },
   human_resolved: { icon: UserCheck, text: (e) => `${e.label} resolved` },
   run_completed: { icon: CheckCircle2, text: () => "Run completed", muted: true },
   run_failed: { icon: XCircle, text: (e) => e.label ?? "Run failed" },
 };
+
+function shortPath(p?: string) {
+  if (!p) return "";
+  return p.replace(/^\/Users\/[^/]+/, "~");
+}
 
 function TimelineRow({ ev, active, onClick }: { ev: RunEvent; active: boolean; onClick: () => void }) {
   const meta = EVENT_META[ev.type];

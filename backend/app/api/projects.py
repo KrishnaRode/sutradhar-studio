@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
+from pydantic import ValidationError
 
 from ..config import get_settings
 from ..projects.service import ProjectService
@@ -94,7 +95,10 @@ async def import_project(data: dict) -> dict:
 async def add_concept(project_id: str, req: AddConceptRequest) -> dict:
     payload = {"type": req.type, "name": req.name, **req.payload}
     with session_scope() as s:
-        spec = ProjectService(s).add_concept(project_id, payload)
+        try:
+            spec = ProjectService(s).add_concept(project_id, payload)
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid concept: {exc}") from exc
         if spec is None:
             raise HTTPException(status_code=404, detail="Project not found")
         return spec.model_dump(mode="json", by_alias=True)

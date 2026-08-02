@@ -11,6 +11,12 @@ export interface RunEvent {
   payload?: Record<string, unknown>;
 }
 
+export interface WrittenFile {
+  path: string;
+  bytes: number;
+  format: string;
+}
+
 export interface RunState {
   runId: string | null;
   status: "idle" | "running" | "waiting_human" | "completed" | "failed";
@@ -18,6 +24,7 @@ export interface RunState {
   events: RunEvent[];
   awaitingHuman: { conceptId: string; label: string; actions: string[] } | null;
   tokens: number;
+  files: WrittenFile[];
   error?: string;
 }
 
@@ -28,12 +35,14 @@ const EMPTY: RunState = {
   events: [],
   awaitingHuman: null,
   tokens: 0,
+  files: [],
 };
 
 const EVENT_TYPES = [
   "open", "node_started", "node_completed", "node_failed", "node_skipped",
   "skill_called", "knowledge_retrieved", "model_requested", "output_validated",
-  "rule_unresolved", "human_requested", "human_resolved", "run_completed", "run_failed",
+  "rule_unresolved", "human_requested", "human_resolved", "file_written",
+  "run_completed", "run_failed",
 ];
 
 export function useRunStream(projectId: string) {
@@ -70,9 +79,15 @@ export function useRunStream(projectId: string) {
           next.awaitingHuman = null;
           next.status = "running";
           break;
+        case "file_written":
+          next.files = [...s.files, { path: ev.payload?.path as string, bytes: ev.payload?.bytes as number, format: ev.payload?.format as string }];
+          break;
         case "run_completed":
           next.status = "completed";
           next.tokens = (ev.payload?.tokens as number) ?? s.tokens;
+          if (Array.isArray(ev.payload?.files) && (ev.payload?.files as unknown[]).length) {
+            next.files = ev.payload?.files as WrittenFile[];
+          }
           break;
         case "run_failed":
           next.status = "failed";

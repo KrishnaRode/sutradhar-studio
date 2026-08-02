@@ -85,11 +85,13 @@ class RunsService:
 
         graph = compile_graph(spec)
         router = await ModelRouter.load(overrides) if mode == "live" else None
-        engine = ExecutionEngine(graph, mode=mode, router=router)
+        engine = ExecutionEngine(graph, mode=mode, router=router,
+                                 project_slug=spec.meta.slug, run_id=run_id)
 
         self._set_status(run_id, "running")
         terminal_status = "completed"
         result: dict = {}
+        files: list = []
         try:
             async for ev in engine.run(state, resume_decision=resume_decision):
                 seq += 1
@@ -97,6 +99,7 @@ class RunsService:
                 if ev["type"] in TERMINAL:
                     terminal_status = TERMINAL[ev["type"]]
                     result = ev.get("payload", {}).get("result", {}) or {}
+                    files = ev.get("payload", {}).get("files", []) or []
                 yield ev
         except Exception as exc:  # noqa: BLE001
             seq += 1
@@ -105,7 +108,7 @@ class RunsService:
             terminal_status = "failed"
             yield fail
 
-        self._finalize(run_id, terminal_status, state, result)
+        self._finalize(run_id, terminal_status, state, result, files)
 
     # --- persistence -------------------------------------------------------
     def _persist_event(self, run_id: str, seq: int, ev: dict) -> None:
@@ -122,7 +125,7 @@ class RunsService:
             if row:
                 row.status = status
 
-    def _finalize(self, run_id: str, status: str, state: dict, result: dict) -> None:
+    def _finalize(self, run_id: str, status: str, state: dict, result: dict, files: list | None = None) -> None:
         with session_scope() as s:
             row = s.get(RunRow, run_id)
             if not row:
@@ -130,8 +133,8 @@ class RunsService:
             row.status = status
             row.state_json = state
             row.tokens = state.get("tokens", 0)
-            if result:
-                row.result_json = result
+            if result or files:
+                row.result_json = {**(result or {}), "__files__": files or state.get("files_written", [])}
             if status in ("completed", "failed"):
                 row.ended_at = datetime.now(UTC)
 

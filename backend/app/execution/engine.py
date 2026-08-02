@@ -34,14 +34,18 @@ def new_state(trigger_input: dict[str, Any], entries: list[str]) -> dict[str, An
         "visited": [],
         "tokens": 0,
         "human_node": None,
+        "files_written": [],
     }
 
 
 class ExecutionEngine:
-    def __init__(self, graph: ExecGraph, mode: str = "simulate", router: ModelRouter | None = None):
+    def __init__(self, graph: ExecGraph, mode: str = "simulate", router: ModelRouter | None = None,
+                 project_slug: str = "output", run_id: str = "run"):
         self.graph = graph
         self.mode = mode
         self.router = router
+        self.project_slug = project_slug
+        self.run_id = run_id
         self.client = OllamaClient()
 
     async def run(
@@ -139,10 +143,16 @@ class ExecutionEngine:
                                  source=kn.get("display_name", kid), top_k=kn.get("top_k", 5)))
         for sid in cfg.get("skills", []) or []:
             sk = self.graph.skills.get(sid, {})
+            simulated = self.mode != "live"
+            result: dict = {}
+            if not simulated:
+                from .skills import execute_skill
+
+                result = execute_skill(sk, self._input_context(node, state))
             events.append(_event("skill_called", node.id, sk.get("display_name", sid),
                                  risk=sk.get("risk", "low"),
                                  requires_approval=sk.get("requires_approval", False),
-                                 dry_run=self.mode != "live" or sk.get("risk") == "high"))
+                                 simulated=simulated, result=result))
 
         worker_type = cfg.get("worker_type", "ai")
         context = self._input_context(node, state)
@@ -190,8 +200,21 @@ class ExecutionEngine:
     async def _run_output(self, node, state, events):
         payload = self._input_context(node, state)
         state.setdefault("variables", {})[f"__output__{node.name}"] = payload
-        events.append(_event("output_validated", node.id, node.display_name,
-                             format=node.config.get("format", "json")))
+        fmt = node.config.get("format", "json")
+        events.append(_event("output_validated", node.id, node.display_name, format=fmt))
+
+        # In LIVE mode, a file/CSV/JSON output actually writes a real file to ~/Downloads.
+        if self.mode == "live" and fmt in ("csv", "xlsx", "json", "markdown", "docx", "file", "pdf"):
+            from .skills import write_output
+
+            try:
+                written = write_output(fmt, payload, self.project_slug, self.run_id)
+                state["files_written"].append(written)
+                events.append(_event("file_written", node.id, node.display_name, **written))
+            except Exception as exc:  # noqa: BLE001
+                events.append(_event("node_failed", node.id, node.display_name,
+                                     error=f"Could not write output: {exc}"))
+
         events.append(_event("node_completed", node.id, node.display_name, output=payload))
         return events, self._next_ids(node, "flow"), False
 
@@ -259,4 +282,5 @@ class ExecutionEngine:
         result = {k.replace("__output__", ""): v for k, v in state["variables"].items()
                   if k.startswith("__output__")}
         return _event(type_, label=reason, tokens=state.get("tokens", 0),
+                      files=state.get("files_written", []),
                       result=result or state["variables"])

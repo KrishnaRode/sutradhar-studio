@@ -62,6 +62,19 @@ async def test_resume_completes_run():
     assert svc.get(run_id)["status"] == "completed"
 
 
+def test_write_output_creates_real_csv(tmp_path, monkeypatch):
+    import app.execution.skills as sk
+
+    monkeypatch.setattr(sk, "downloads_dir", lambda: tmp_path)
+    info = sk.write_output("csv", {"rows": [{"a": 1, "b": 2}, {"a": 3, "b": 4}]}, "demo", "run12345")
+    from pathlib import Path
+
+    p = Path(info["path"])
+    assert p.exists() and p.parent == tmp_path
+    text = p.read_text()
+    assert "a,b" in text and "1,2" in text and "3,4" in text
+
+
 async def test_low_amount_skips_human():
     pid = _new_invoice_project()
     svc = RunsService()

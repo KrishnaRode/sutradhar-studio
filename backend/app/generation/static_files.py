@@ -231,7 +231,16 @@ async def run(trigger_input: dict | None = None, state: dict | None = None,
             _store(state, node, dict(state["flat"]))
             emit("node_completed", node)
         elif ntype == "output":
-            state["variables"]["__output__" + node["name"]] = _flat(state)
+            ctx = _flat(state)
+            state["variables"]["__output__" + node["name"]] = ctx
+            from app.config import settings
+            if not settings.simulate:  # live: write a real file to ~/Downloads
+                try:
+                    from app.sink import write_output
+                    info = write_output(node.get("format", "json"), ctx, node["name"])
+                    emit("file_written", node, **info)
+                except Exception as _e:  # noqa: BLE001
+                    emit("node_failed", node, error=str(_e))
             emit("node_completed", node)
         else:  # manager and any other coordinator
             emit("node_completed", node)
@@ -313,6 +322,56 @@ app.include_router(router)
 @app.get("/")
 async def root() -> dict:
     return {{"app": "{title}", "docs": "/docs"}}
+'''
+
+SINK_PY = '''"""Write workflow output to ~/Downloads (generated). Runs only when SIMULATE=false."""
+from __future__ import annotations
+import csv
+import io
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+_EXT = {"csv": "csv", "xlsx": "csv", "json": "json", "markdown": "md",
+        "docx": "md", "file": "txt", "pdf": "txt"}
+
+
+def write_output(fmt: str, ctx: dict[str, Any], name: str) -> dict[str, Any]:
+    downloads = Path.home() / "Downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "output").lower()).strip("-") or "output"
+    ext = _EXT.get(fmt, "json")
+    path = downloads / f"{slug}.{ext}"
+    rows = ctx.get("rows")
+    if fmt in ("csv", "xlsx"):
+        content = _to_csv(rows if isinstance(rows, list) and rows else [_scalars(ctx)])
+    elif fmt in ("markdown", "docx"):
+        content = "\\n".join(f"- **{k}**: {v}" for k, v in ctx.items()) + "\\n"
+    else:
+        content = json.dumps({k: (v if isinstance(v, (str, int, float, bool, list, dict, type(None))) else str(v))
+                              for k, v in ctx.items()}, indent=2, default=str)
+    path.write_text(content, encoding="utf-8")
+    return {"path": str(path), "bytes": len(content.encode("utf-8")), "format": fmt}
+
+
+def _scalars(ctx: dict) -> dict:
+    return {k: v for k, v in ctx.items() if isinstance(v, (str, int, float, bool))}
+
+
+def _to_csv(rows: list) -> str:
+    rows = [r if isinstance(r, dict) else {"value": r} for r in rows] or [{}]
+    fields: list[str] = []
+    for r in rows:
+        for k in r:
+            if k not in fields:
+                fields.append(k)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields or ["value"])
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: r.get(k, "") for k in fields})
+    return buf.getvalue()
 '''
 
 GITIGNORE = """__pycache__/

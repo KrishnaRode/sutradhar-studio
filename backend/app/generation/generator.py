@@ -67,6 +67,7 @@ async def build_repo(spec: ProjectSpec, default_model: str | None = None) -> dic
     files["app/api.py"] = sf.API_PY
     files["app/orchestration/__init__.py"] = ""
     files["app/orchestration/orchestrator.py"] = sf.ORCHESTRATOR_PY
+    files["app/sink.py"] = sf.SINK_PY
     files["app/main.py"] = sf.MAIN_PY.format(
         title=spec.meta.name, description=spec.meta.description.replace('"', "'") or spec.meta.name
     )
@@ -139,6 +140,8 @@ def _graph_module(spec, graph, node_name, skill_name, default_model) -> str:
             entry["branch_false"] = c.get("branch_false")
         if n.type == "human":
             entry["actions"] = c.get("actions", ["approve", "reject"])
+        if n.type == "output":
+            entry["format"] = c.get("format", "json")
         nodes[n.id] = entry
 
     edges = [{"source": e.source, "target": e.target, "kind": e.kind} for e in graph.edges]

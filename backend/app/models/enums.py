@@ -78,6 +78,7 @@ class OutputFormat(str, Enum):
     CHAT = "chat"
     MARKDOWN = "markdown"
     JSON = "json"
+    CSV = "csv"
     PDF = "pdf"
     DOCX = "docx"
     PPTX = "pptx"
