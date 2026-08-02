@@ -35,6 +35,7 @@ export default function RunPage() {
   const [uploaded, setUploaded] = useState<{ files: string[]; rows: Record<string, unknown>[] } | null>(null);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const [criteria, setCriteria] = useState("");
+  const [manualInput, setManualInput] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const hasHuman = useMemo(() => (spec?.concepts.humans.length ?? 0) > 0, [spec]);
@@ -45,6 +46,14 @@ export default function RunPage() {
   const hasFileTrigger = useMemo(
     () => spec?.concepts.triggers.some((t) => t.kind === "file-upload") ?? false,
     [spec],
+  );
+  // A manual (non-file) trigger needs a place to type/paste the run input.
+  const hasManualTrigger = useMemo(
+    () =>
+      !hasFileTrigger &&
+      (spec?.concepts.triggers.length === 0 ||
+        (spec?.concepts.triggers.some((t) => !t.kind || t.kind === "manual") ?? false)),
+    [spec, hasFileTrigger],
   );
   // Does the workflow have an AI worker that scores/screens/ranks? If so the criteria /
   // job description is important — surface it prominently and warn when it's empty.
@@ -79,6 +88,17 @@ export default function RunPage() {
   if (hasAmountRule && amount) input.amount = Number(amount);
   if (uploaded) input.rows = uploaded.rows;
   if (criteria.trim()) input.criteria = criteria.trim();
+  if (hasManualTrigger && manualInput.trim()) {
+    // Accept a JSON object (used directly) or plain text (wrapped as {input, text}).
+    try {
+      const parsed = JSON.parse(manualInput);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) Object.assign(input, parsed);
+      else input.input = parsed;
+    } catch {
+      input.input = manualInput.trim();
+      input.text = manualInput.trim();
+    }
+  }
 
   const running = state.status === "running";
 
@@ -181,6 +201,21 @@ export default function RunPage() {
                   Without this, the AI worker only labels items — it can’t score or rank them.
                 </span>
               )}
+            </label>
+          )}
+
+          {hasManualTrigger && (
+            <label className="mb-3 block">
+              <span className="label">Input <span className="text-faint">(text or JSON)</span></span>
+              <textarea
+                className="input mt-1 min-h-[64px] resize-y font-mono text-xs"
+                placeholder={'Type input for the workflow. Plain text, or a JSON object like {"amount": 5000}'}
+                value={manualInput}
+                onChange={(e) => setManualInput(e.target.value)}
+              />
+              <span className="mt-1 block text-[11px] text-faint">
+                A JSON object is passed as-is; plain text becomes {"{ input: … }"}.
+              </span>
             </label>
           )}
 

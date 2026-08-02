@@ -33,8 +33,8 @@ export function NavRail() {
   const path = usePathname();
   return (
     <nav className="flex w-[68px] flex-col items-center gap-1 border-r border-border bg-surface py-3">
-      <Link href="/" title="Sutradhar Studio" className="group mb-3 flex h-10 w-10 items-center justify-center rounded-lg transition hover:scale-110">
-        <LogoMark size={28} />
+      <Link href="/" title="Sutradhar Studio" className="group mb-4 flex h-11 w-11 items-center justify-center rounded-lg transition hover:scale-110">
+        <LogoMark size={36} />
       </Link>
       <div className="flex flex-1 flex-col items-center gap-1">
         {ITEMS.map((it) => {
