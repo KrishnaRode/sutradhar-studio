@@ -349,9 +349,50 @@ class ArchitectPipeline:
         for h in gen.humans:
             link(rid(h.name), rid(h.resume), ConnectionKind.FLOW, "resume")
 
+        # Connectivity repair — a small model sometimes drops an edge, leaving the Manager
+        # or a Worker dangling. Deterministically wire obvious gaps so the graph is reachable.
+        self._repair_connectivity(spec, link)
+
         # Seed layout so the canvas renders immediately.
         for cid in spec.concepts.all_ids():
             spec.layout.setdefault(cid, LayoutEntry())
+
+    @staticmethod
+    def _repair_connectivity(spec: ProjectSpec, link) -> None:
+        incoming: dict[str, int] = {cid: 0 for cid in spec.concepts.all_ids()}
+        outgoing: dict[str, int] = {cid: 0 for cid in spec.concepts.all_ids()}
+        for c in spec.connections:
+            incoming[c.target] = incoming.get(c.target, 0) + 1
+            outgoing[c.source] = outgoing.get(c.source, 0) + 1
+
+        triggers = [t.id for t in spec.concepts.triggers]
+        managers = [m.id for m in spec.concepts.managers]
+
+        # A dangling Manager → wire the trigger into it.
+        for mid in managers:
+            if incoming.get(mid, 0) == 0 and triggers:
+                link(triggers[0], mid, ConnectionKind.FLOW)
+                incoming[mid] += 1
+
+        # Workers with no incoming edge → attach them to the Manager, else the Trigger.
+        upstream = managers[0] if managers else (triggers[0] if triggers else None)
+        if upstream:
+            for w in spec.concepts.workers:
+                if incoming.get(w.id, 0) == 0 and w.id != upstream:
+                    link(upstream, w.id, ConnectionKind.FLOW)
+                    incoming[w.id] += 1
+                    outgoing[upstream] = outgoing.get(upstream, 0) + 1
+
+        # Outputs with no incoming edge → attach the last worker that has no outgoing edge.
+        sink_workers = [w.id for w in spec.concepts.workers if outgoing.get(w.id, 0) == 0]
+        producer = sink_workers[-1] if sink_workers else (
+            spec.concepts.workers[-1].id if spec.concepts.workers else upstream
+        )
+        if producer:
+            for o in spec.concepts.outputs:
+                if incoming.get(o.id, 0) == 0:
+                    link(producer, o.id, ConnectionKind.FLOW)
+                    incoming[o.id] += 1
 
     # --- persistence helpers ----------------------------------------------
     def _overrides(self) -> dict[str, str]:
