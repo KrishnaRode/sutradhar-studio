@@ -31,14 +31,16 @@
   --accent-2: 79 70 229;     /* indigo */
   --accent-fg: 6 12 14;
 
-  --c-manager: 129 140 248;  /* indigo-400 */
-  --c-worker: 45 212 191;    /* teal */
-  --c-skill: 251 191 36;     /* amber */
-  --c-knowledge: 56 189 248; /* sky */
-  --c-rule: 244 114 182;     /* pink */
+  /* Concept hues — evenly spaced so all 8 stay distinct on dark charcoal, and none
+     collide with the teal accent (worker was previously the same teal as --accent). */
+  --c-trigger: 74 222 128;   /* green  — start */
+  --c-knowledge: 34 211 238; /* cyan */
+  --c-worker: 96 165 250;    /* blue   — the doer, distinct from teal accent */
+  --c-manager: 129 140 248;  /* indigo — coordinator */
   --c-human: 167 139 250;    /* violet */
-  --c-trigger: 74 222 128;   /* green */
-  --c-output: 148 163 184;   /* slate */
+  --c-rule: 244 114 182;     /* pink */
+  --c-skill: 251 191 36;     /* amber */
+  --c-output: 148 163 184;   /* slate  — terminal */
 
   --s-ok: 52 211 153;
   --s-warn: 251 191 36;
@@ -67,13 +69,13 @@
   --accent-2: 79 70 229;
   --accent-fg: 255 255 255;
 
-  --c-manager: 99 102 241;
-  --c-worker: 13 148 136;
-  --c-skill: 217 119 6;
-  --c-knowledge: 2 132 199;
-  --c-rule: 219 39 119;
-  --c-human: 124 58 237;
   --c-trigger: 22 163 74;
+  --c-knowledge: 8 145 178;
+  --c-worker: 37 99 235;
+  --c-manager: 79 70 229;
+  --c-human: 124 58 237;
+  --c-rule: 219 39 119;
+  --c-skill: 217 119 6;
   --c-output: 100 116 139;
 
   --s-ok: 5 150 105;
@@ -172,5 +174,22 @@ body {
   .grid-bg {
     background-image: radial-gradient(rgb(var(--grid) / 0.6) 1px, transparent 1px);
     background-size: 22px 22px;
+  }
+  /* Neon Futura wordmark — teal → indigo → violet gradient text with a soft glow. */
+  .brand-wordmark {
+    font-family: "Futura", "Avenir Next", system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    background: linear-gradient(115deg, #2dd4bf 0%, #6366f1 60%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 7px rgb(45 212 191 / 0.28)) drop-shadow(0 0 15px rgb(99 102 241 / 0.2));
+  }
+  .brand-studio {
+    -webkit-text-fill-color: rgb(var(--muted));
+    color: rgb(var(--muted));
+    font-weight: 600;
   }
 }

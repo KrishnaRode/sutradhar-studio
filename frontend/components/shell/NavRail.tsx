@@ -10,12 +10,12 @@ import {
   Home,
   Play,
   Settings,
-  Sparkles,
   Wrench,
   Database,
   LayoutGrid,
 } from "lucide-react";
 import clsx from "clsx";
+import { LogoMark } from "@/components/brand/Logo";
 
 const ITEMS = [
   { href: "/", label: "Home", icon: Home },
@@ -33,8 +33,8 @@ export function NavRail() {
   const path = usePathname();
   return (
     <nav className="flex w-[68px] flex-col items-center gap-1 border-r border-border bg-surface py-3">
-      <Link href="/" className="group mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-accent/15 text-accent transition hover:bg-accent/25">
-        <Sparkles size={20} className="transition group-hover:scale-110" />
+      <Link href="/" title="Sutradhar Studio" className="group mb-3 flex h-10 w-10 items-center justify-center rounded-lg transition hover:scale-110">
+        <LogoMark size={28} />
       </Link>
       <div className="flex flex-1 flex-col items-center gap-1">
         {ITEMS.map((it) => {

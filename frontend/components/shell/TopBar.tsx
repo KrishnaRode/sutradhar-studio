@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Command, Moon, Sun } from "lucide-react";
 import { api } from "@/lib/api";
 import { useTheme } from "@/stores/useTheme";
+import { Wordmark } from "@/components/brand/Logo";
 import { OllamaBadge } from "./OllamaBadge";
 
 export function TopBar() {
@@ -17,8 +18,8 @@ export function TopBar() {
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/60 px-4 backdrop-blur">
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold tracking-tight">Sutradhar Studio</span>
+      <div className="flex items-center gap-2.5">
+        <Wordmark className="text-[16px]" />
         <span className="chip hidden sm:inline-flex">Local AI · No API key</span>
       </div>
       <div className="flex items-center gap-2">
