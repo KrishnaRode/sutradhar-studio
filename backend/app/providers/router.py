@@ -76,8 +76,8 @@ class ModelRouter:
         return min(self.installed, key=lambda m: m.size).name
 
     def vision_model(self) -> str | None:
-        """First installed multimodal (vision) model, if any."""
-        prefs = ["moondream", "llava", "llama3.2-vision", "bakllava", "qwen2-vl", "minicpm-v"]
+        """First installed multimodal (vision) model, if any. Prefer more accurate models."""
+        prefs = ["llava", "llama3.2-vision", "minicpm-v", "bakllava", "qwen2-vl", "moondream"]
         for pref in prefs:
             for name in self.names:
                 if name.split(":")[0] == pref or name.startswith(pref):
