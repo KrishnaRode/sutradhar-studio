@@ -7,6 +7,15 @@ from dataclasses import dataclass
 from ..models.enums import TaskCategory
 from .ollama import OllamaClient, OllamaModel
 
+# Multimodal (vision) model families — never used as a fallback for text/code tasks.
+_VISION_PREFIXES = ("qwen2.5vl", "qwen2-vl", "minicpm-v", "llama3.2-vision", "llava", "bakllava", "moondream")
+
+
+def _is_vision(name: str) -> bool:
+    base = name.split(":")[0]
+    return any(base == p or name.startswith(p) for p in _VISION_PREFIXES)
+
+
 # Ordered preferences per task category. The first *installed* match wins.
 _PREFERENCES: dict[TaskCategory, list[str]] = {
     TaskCategory.FAST_CHAT: ["qwen3:8b", "qwen2.5:7b-instruct", "llama3.2:3b", "llama3.2"],
@@ -98,7 +107,9 @@ class ModelRouter:
     def _best_fallback(self, task: TaskCategory) -> str | None:
         if not self.installed:
             return None
+        # Text/code tasks must never fall back to a vision model.
+        candidates = [m for m in self.installed if not _is_vision(m.name)] or self.installed
         heavy = task in _REASONING_HEAVY
         # For heavy tasks prefer the largest model; for chat prefer a mid/small one.
-        ordered = sorted(self.installed, key=lambda m: m.size, reverse=heavy)
+        ordered = sorted(candidates, key=lambda m: m.size, reverse=heavy)
         return ordered[0].name
