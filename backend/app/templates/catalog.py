@@ -44,6 +44,9 @@ TEMPLATE_CATALOG = [
     {"key": "invoice-approval", "name": "Invoice Approval System",
      "summary": "Extract invoice fields, validate the vendor, gate large amounts behind finance approval, persist, and generate an audit report.",
      "concepts": 8, "highlights": ["AI Worker", "Rule", "Human approval", "Deterministic Skill"], "featured": True},
+    {"key": "resume-screener", "name": "Resume Screener",
+     "summary": "Upload resumes and a job description; AI scores each candidate, ranks them, and a recruiter approves the shortlist before exporting a CSV.",
+     "concepts": 6, "highlights": ["File upload", "AI scoring", "Human approval", "CSV export"], "featured": True},
     {"key": "research-assistant", "name": "Research Assistant",
      "summary": "Plan a query, search sources, synthesize a cited answer.",
      "concepts": 5, "highlights": ["AI Worker", "Web search Skill", "Knowledge"]},
@@ -77,7 +80,103 @@ TEMPLATE_CATALOG = [
 def build_template(key: str) -> ProjectSpec:
     if key == "invoice-approval":
         return _invoice_approval()
+    if key == "resume-screener":
+        return _resume_screener()
     raise ValueError(f"Template '{key}' is not yet available as a full build.")
+
+
+def _resume_screener() -> ProjectSpec:
+    spec = ProjectSpec(
+        meta=Meta(
+            name="Resume Screener",
+            slug=slugify("Resume Screener"),
+            tagline="Score and rank candidates against a job description, locally",
+            description=(
+                "Upload resume files and a job description. An AI worker scores each candidate "
+                "0-100 with a verdict, a deterministic worker ranks them, a recruiter approves the "
+                "shortlist, and the ranked list is written to a CSV in Downloads."
+            ),
+        ),
+        requirement=RequirementSpec(
+            raw=(
+                "Build a local resume-screening tool. Accept multiple resume files and a job "
+                "description. Score each candidate against the job description, rank them, let a "
+                "recruiter review the shortlist, and export a ranked CSV."
+            ),
+            goal="Score, rank and shortlist candidates against a job description.",
+            users=["recruiter", "hiring manager"],
+            inputs=["resume files", "job description"],
+            outputs=["ranked candidate CSV"],
+            business_rules=["shortlist candidates scoring >= 70"],
+            human_approvals=["recruiter approves the shortlist"],
+            persistence=["ranked results"],
+            deployment="backend-api",
+            constraints={"local_only": True},
+        ),
+        technology=Technology(
+            framework=Framework.STATE_MACHINE,
+            framework_reason="A short linear pipeline with one human approval before export.",
+            stack=["fastapi", "pydantic", "sqlite", "ollama"],
+            output_profile=OutputProfile.BACKEND_API,
+        ),
+    )
+
+    trigger = Trigger(name="resume_upload", display_name="Resume Upload",
+                      description="Recruiter uploads resume files (PDF/TXT) and a job description.",
+                      kind=TriggerKind.FILE_UPLOAD)
+    manager = Manager(name="orchestrator", display_name="Orchestrator",
+                      description="Coordinates scoring, ranking, review and export.",
+                      mode=ManagerMode.DETERMINISTIC, strategy="sequential")
+    scorer = Worker(
+        name="candidate_scorer", display_name="Candidate Scorer",
+        description="Scores each resume 0-100 against the job description with a one-line verdict.",
+        responsibility="Score and screen each candidate against the job description.",
+        goal="For each resume, return a fit score (0-100) and a short verdict.",
+        category="evaluation", worker_type=WorkerType.AI,
+        brain=Brain(system_instruction="You are a fair, concise technical recruiter. Score candidates "
+                    "against the job description and justify briefly."),
+    )
+    ranker = Worker(
+        name="ranker", display_name="Ranker",
+        description="Ranks candidates by score, highest first.",
+        responsibility="Rank scored candidates and mark the shortlist.",
+        goal="Sort candidates by score and assign a rank.",
+        category="transformation", worker_type=WorkerType.DETERMINISTIC,
+    )
+    review = Human(name="recruiter_review", display_name="Recruiter Review",
+                   description="Recruiter approves or adjusts the shortlist before export.",
+                   actions=["approve", "reject", "request revision"])
+    output = Output(name="ranked_candidates", display_name="Ranked Candidates",
+                    description="The ranked candidate list.", format=OutputFormat.CSV)
+
+    spec.concepts.triggers = [trigger]
+    spec.concepts.managers = [manager]
+    spec.concepts.workers = [scorer, ranker]
+    spec.concepts.humans = [review]
+    spec.concepts.outputs = [output]
+
+    def c(src, tgt, kind=ConnectionKind.FLOW, label=None):
+        return Connection(source=src.id, target=tgt.id, kind=kind, label=label)
+
+    review.resume_target = output.id
+    spec.connections = [
+        c(trigger, manager),
+        c(manager, scorer),
+        c(scorer, ranker),
+        c(ranker, review, ConnectionKind.APPROVAL, "shortlist"),
+        c(review, output, ConnectionKind.FLOW, "approved"),
+    ]
+    spec.decisions = [
+        Decision(topic="Scoring", decision="AI worker scores each candidate against the JD",
+                 reason="Judging fit requires language understanding of the resume and role."),
+        Decision(topic="Ranking", decision="Deterministic sort by score",
+                 reason="Ordering by a numeric score is deterministic — no LLM needed."),
+        Decision(topic="Shortlist", decision="Recruiter approves before export",
+                 reason="Hiring decisions need a human in the loop."),
+    ]
+    _layered_layout(spec)
+    spec.validation = validate_spec(spec)
+    return spec
 
 
 def _invoice_approval() -> ProjectSpec:

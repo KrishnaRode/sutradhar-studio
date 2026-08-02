@@ -32,8 +32,9 @@ export default function RunPage() {
   const [mode, setMode] = useState<"simulate" | "live">("simulate");
   const [amount, setAmount] = useState("75000");
   const [selected, setSelected] = useState<string | null>(null);
-  const [uploaded, setUploaded] = useState<{ filename: string; rows: Record<string, unknown>[]; count: number } | null>(null);
+  const [uploaded, setUploaded] = useState<{ files: string[]; rows: Record<string, unknown>[] } | null>(null);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const [criteria, setCriteria] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const hasHuman = useMemo(() => (spec?.concepts.humans.length ?? 0) > 0, [spec]);
@@ -46,11 +47,14 @@ export default function RunPage() {
     [spec],
   );
 
-  const onPickFile = async (file: File) => {
+  const onPickFiles = async (files: FileList) => {
     setUploadErr(null);
     try {
-      const r = await api.uploadRunFile(id, file);
-      setUploaded({ filename: r.filename, rows: r.rows, count: r.count });
+      const results = await Promise.all(Array.from(files).map((f) => api.uploadRunFile(id, f)));
+      setUploaded((prev) => ({
+        files: [...(prev?.files ?? []), ...results.map((r) => r.filename)],
+        rows: [...(prev?.rows ?? []), ...results.flatMap((r) => r.rows)],
+      }));
     } catch (e) {
       setUploadErr((e as Error).message);
     }
@@ -60,10 +64,8 @@ export default function RunPage() {
 
   const input: Record<string, unknown> = {};
   if (hasAmountRule && amount) input.amount = Number(amount);
-  if (uploaded) {
-    input.rows = uploaded.rows;
-    input.source_file = uploaded.filename;
-  }
+  if (uploaded) input.rows = uploaded.rows;
+  if (criteria.trim()) input.criteria = criteria.trim();
 
   const running = state.status === "running";
 
@@ -111,35 +113,51 @@ export default function RunPage() {
 
           {hasFileTrigger && (
             <div className="mb-3">
-              <span className="label">Input file</span>
-              {uploaded ? (
-                <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs">
-                  <span className="flex items-center gap-1.5 truncate text-fg">
-                    <FileDown size={13} className="text-accent" /> {uploaded.filename}
-                    <span className="text-faint">· {uploaded.count} rows</span>
-                  </span>
-                  <button className="text-faint hover:text-fg" onClick={() => setUploaded(null)}>change</button>
+              <span className="label">Input files</span>
+              {uploaded && uploaded.rows.length > 0 ? (
+                <div className="mt-1 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-fg">
+                      <FileDown size={13} className="text-accent" /> {uploaded.files.length} file
+                      {uploaded.files.length === 1 ? "" : "s"} · {uploaded.rows.length} rows
+                    </span>
+                    <div className="flex gap-2">
+                      <button className="text-accent hover:underline" onClick={() => fileRef.current?.click()}>+ add</button>
+                      <button className="text-faint hover:text-fg" onClick={() => setUploaded(null)}>clear</button>
+                    </div>
+                  </div>
+                  <div className="mt-1 truncate text-[11px] text-faint">{uploaded.files.join(", ")}</div>
                 </div>
               ) : (
                 <button
                   onClick={() => fileRef.current?.click()}
                   className="mt-1 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-strong px-3 py-2.5 text-xs text-muted transition hover:border-accent/60 hover:text-fg"
                 >
-                  <Upload size={14} /> Choose a CSV / JSON file
+                  <Upload size={14} /> Choose files (CSV, PDF, TXT, JSON)
                 </button>
               )}
               <input
                 ref={fileRef}
                 type="file"
-                accept=".csv,.tsv,.json,.txt,text/csv,application/json"
+                multiple
+                accept=".csv,.tsv,.json,.txt,.md,.pdf,text/csv,application/json,application/pdf"
                 className="hidden"
-                onChange={(e) => e.target.files?.[0] && onPickFile(e.target.files[0])}
+                onChange={(e) => e.target.files?.length && onPickFiles(e.target.files)}
               />
               {uploadErr && <span className="mt-1 block text-[11px] text-danger">{uploadErr}</span>}
-              <span className="mt-1 block text-[11px] text-faint">
-                Rows flow through the workers; the enriched result is written to Downloads.
-              </span>
             </div>
+          )}
+
+          {hasFileTrigger && (
+            <label className="mb-3 block">
+              <span className="label">Criteria / job description <span className="text-faint">(optional)</span></span>
+              <textarea
+                className="input mt-1 min-h-[64px] resize-y"
+                placeholder="Paste a job description or scoring criteria. AI workers score each item against it."
+                value={criteria}
+                onChange={(e) => setCriteria(e.target.value)}
+              />
+            </label>
           )}
 
           {hasAmountRule && (
@@ -159,11 +177,11 @@ export default function RunPage() {
 
           <button
             className="btn-primary w-full text-sm disabled:opacity-50"
-            disabled={running || (hasFileTrigger && !uploaded)}
+            disabled={running || (hasFileTrigger && !uploaded?.rows.length)}
             onClick={() => start(mode, input)}
           >
             {running ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
-            {running ? "Running…" : hasFileTrigger && !uploaded ? "Choose a file first" : "Start run"}
+            {running ? "Running…" : hasFileTrigger && !uploaded?.rows.length ? "Choose file(s) first" : "Start run"}
           </button>
         </div>
 

@@ -56,6 +56,20 @@ def test_invoice_template_builds_and_validates(client):
     assert spec["validation"]["status"] in ("ok", "warnings")
 
 
+def test_resume_screener_template_builds(client):
+    r = client.post("/api/templates/resume-screener/instantiate")
+    assert r.status_code == 201
+    spec = r.json()
+    assert spec["validation"]["status"] in ("ok", "warnings")
+    # A file-upload trigger + an AI scorer + a deterministic ranker.
+    assert any(t["kind"] == "file-upload" for t in spec["concepts"]["triggers"])
+    workers = {w["name"]: w["worker_type"] for w in spec["concepts"]["workers"]}
+    assert workers.get("candidate_scorer") == "ai"
+    assert workers.get("ranker") == "deterministic"
+    # Output is a CSV (regression: csv must be a valid OutputFormat).
+    assert spec["concepts"]["outputs"][0]["format"] == "csv"
+
+
 def test_portable_spec_roundtrips(client):
     created = client.post("/api/templates/invoice-approval/instantiate").json()
     portable = client.get(f"/api/projects/{created['id']}/spec").json()

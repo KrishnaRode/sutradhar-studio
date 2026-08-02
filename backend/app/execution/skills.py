@@ -26,7 +26,12 @@ def downloads_dir() -> Path:
 
 
 def parse_file(path: Path, max_rows: int = 2000) -> dict[str, Any]:
-    """Parse an uploaded CSV/JSON/TXT into rows the workflow can process."""
+    """Parse an uploaded file into rows the workflow can process.
+
+    Tabular files (CSV/TSV/JSON) become many rows; document files (PDF/TXT/MD/DOCX)
+    become a single row ``{source, text}`` — one document per file, suited to per-item
+    scoring (resumes, contracts, tickets).
+    """
     suffix = path.suffix.lower()
     if suffix in (".csv", ".tsv"):
         delim = "\t" if suffix == ".tsv" else ","
@@ -40,15 +45,27 @@ def parse_file(path: Path, max_rows: int = 2000) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
         rows = data if isinstance(data, list) else data.get("rows", [data])
         rows = [r if isinstance(r, dict) else {"value": r} for r in rows[:max_rows]]
-    else:  # txt / anything else → one row per line
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        rows = [{"line": i + 1, "text": ln} for i, ln in enumerate(lines[:max_rows])]
+    else:  # pdf / txt / md / docx → one document row
+        rows = [{"source": path.name.split("_", 1)[-1], "text": _extract_text(path)}]
     columns: list[str] = []
     for r in rows:
         for k in r:
             if k not in columns:
                 columns.append(k)
     return {"rows": rows, "columns": columns, "count": len(rows)}
+
+
+def _extract_text(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(path))
+            return "\n".join((page.extract_text() or "") for page in reader.pages)[:60_000]
+        except Exception as exc:  # noqa: BLE001
+            return f"[could not read PDF: {exc}]"
+    return path.read_text(encoding="utf-8", errors="replace")[:60_000]
 
 
 def _slugify(text: str) -> str:

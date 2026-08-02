@@ -184,48 +184,77 @@ class ExecutionEngine:
             return None
         wt = node.config.get("worker_type", "ai")
         added: set[str] = set()
+        criteria = state["flat"].get("criteria") or state["flat"].get("job_description")
+        goal = f"{node.name} {node.config.get('goal', '')} {node.display_name}".lower()
+        is_scorer = any(k in goal for k in ("scor", "screen", "evaluat", "rank", "match", "assess", "grade"))
 
-        # Deterministic / hybrid → fast, real numeric enrichment.
+        # Deterministic / hybrid — rank when scores exist, else numeric enrichment.
         if wt in ("deterministic", "hybrid"):
-            for i, r in enumerate(rows):
-                if not isinstance(r, dict):
-                    continue
-                if "row_id" not in r:
-                    r["row_id"] = i + 1
-                    added.add("row_id")
-                nums = [v for k, v in r.items()
-                        if isinstance(v, (int, float)) and not isinstance(v, bool) and k != "row_id"]
-                if nums and "total" not in r:
-                    r["total"] = round(sum(nums), 4)
-                    added.add("total")
+            scored = [r for r in rows if isinstance(r, dict) and isinstance(r.get("score"), (int, float))]
+            if scored and (is_scorer or "rank" in goal):
+                for rank, r in enumerate(sorted(scored, key=lambda x: x["score"], reverse=True), start=1):
+                    r["rank"] = rank
+                    added.add("rank")
+            else:
+                for i, r in enumerate(rows):
+                    if not isinstance(r, dict):
+                        continue
+                    if "row_id" not in r:
+                        r["row_id"] = i + 1
+                        added.add("row_id")
+                    nums = [v for k, v in r.items()
+                            if isinstance(v, (int, float)) and not isinstance(v, bool) and k not in ("row_id", "rank")]
+                    if nums and "total" not in r:
+                        r["total"] = round(sum(nums), 4)
+                        added.add("total")
 
-        # AI / hybrid in LIVE mode → a short generated label per row (capped for speed).
+        # AI / hybrid in LIVE mode.
         if wt in ("ai", "hybrid") and self.mode == "live":
             model = (node.config.get("brain") or {}).get("model")
             if not model and self.router:
                 model = self.router.resolve(TaskCategory.FAST_CHAT).model
-            if model:
-                cap = min(len(rows), 8)
-                for r in rows[:cap]:
+            if model and criteria and is_scorer:
+                await self._score_rows(rows, criteria, model, added)
+            elif model:
+                for r in rows[: min(len(rows), 8)]:
                     if not isinstance(r, dict) or "ai_note" in r:
                         continue
                     try:
                         txt = await self.client.generate(
-                            model,
-                            f"In 4 words or fewer, label this record: {r}",
-                            temperature=0.2, timeout=30,
-                        )
+                            model, f"In 4 words or fewer, label this record: {r}",
+                            temperature=0.2, timeout=30)
                         r["ai_note"] = txt.strip().splitlines()[0][:48]
                         added.add("ai_note")
                     except OllamaError:
                         break
-        elif wt in ("ai", "hybrid"):  # simulate mode — mark, don't call the model
+        elif wt in ("ai", "hybrid"):  # simulate — mark, don't call the model
+            key = "score" if (criteria and is_scorer) else "ai_note"
             for r in rows:
-                if isinstance(r, dict) and "ai_note" not in r:
-                    r["ai_note"] = "(simulated)"
-                    added.add("ai_note")
+                if isinstance(r, dict) and key not in r:
+                    r[key] = "(simulated)"
+                    added.add(key)
 
         return {"columns_added": sorted(added), "rows": len(rows)} if added else None
+
+    async def _score_rows(self, rows: list, criteria: str, model: str, added: set[str]) -> None:
+        """Score each item (0-100) against the criteria — e.g. resumes vs a job description."""
+        for r in rows[: min(len(rows), 12)]:
+            if not isinstance(r, dict) or "score" in r:
+                continue
+            item = r.get("text") or r.get("content") or {k: v for k, v in r.items() if k != "source"}
+            prompt = (
+                f"Scoring criteria (e.g. a job description):\n{str(criteria)[:3000]}\n\n"
+                f"Candidate / item:\n{str(item)[:6000]}\n\n"
+                'Score 0-100 how well it fits the criteria and give a one-line verdict. '
+                'Respond as JSON: {"score": <int 0-100>, "verdict": "<one line>"}'
+            )
+            try:
+                data = await self.client.generate_json(model, prompt, timeout=90)
+                r["score"] = max(0, min(100, int(data.get("score", 0))))
+                r["verdict"] = str(data.get("verdict", ""))[:140]
+                added.update({"score", "verdict"})
+            except (OllamaError, ValueError, TypeError):
+                break
 
     async def _run_rule(self, node, state, events):
         expr = node.config.get("expression", "")
