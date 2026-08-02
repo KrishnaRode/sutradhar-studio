@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -14,6 +14,7 @@ import {
   FileDown,
   Loader2,
   Play,
+  Upload,
   UserCheck,
   Wrench,
   XCircle,
@@ -31,17 +32,38 @@ export default function RunPage() {
   const [mode, setMode] = useState<"simulate" | "live">("simulate");
   const [amount, setAmount] = useState("75000");
   const [selected, setSelected] = useState<string | null>(null);
+  const [uploaded, setUploaded] = useState<{ filename: string; rows: Record<string, unknown>[]; count: number } | null>(null);
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const hasHuman = useMemo(() => (spec?.concepts.humans.length ?? 0) > 0, [spec]);
   const hasAmountRule = useMemo(
     () => spec?.concepts.rules.some((r) => (r.expression ?? "").includes("amount")) ?? false,
     [spec],
   );
+  const hasFileTrigger = useMemo(
+    () => spec?.concepts.triggers.some((t) => t.kind === "file-upload") ?? false,
+    [spec],
+  );
+
+  const onPickFile = async (file: File) => {
+    setUploadErr(null);
+    try {
+      const r = await api.uploadRunFile(id, file);
+      setUploaded({ filename: r.filename, rows: r.rows, count: r.count });
+    } catch (e) {
+      setUploadErr((e as Error).message);
+    }
+  };
 
   if (!spec) return <div className="grid-bg h-full animate-pulse-soft" />;
 
   const input: Record<string, unknown> = {};
   if (hasAmountRule && amount) input.amount = Number(amount);
+  if (uploaded) {
+    input.rows = uploaded.rows;
+    input.source_file = uploaded.filename;
+  }
 
   const running = state.status === "running";
 
@@ -87,6 +109,39 @@ export default function RunPage() {
               : "AI workers call your local Ollama models. Slower, real outputs."}
           </p>
 
+          {hasFileTrigger && (
+            <div className="mb-3">
+              <span className="label">Input file</span>
+              {uploaded ? (
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs">
+                  <span className="flex items-center gap-1.5 truncate text-fg">
+                    <FileDown size={13} className="text-accent" /> {uploaded.filename}
+                    <span className="text-faint">· {uploaded.count} rows</span>
+                  </span>
+                  <button className="text-faint hover:text-fg" onClick={() => setUploaded(null)}>change</button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  className="mt-1 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-strong px-3 py-2.5 text-xs text-muted transition hover:border-accent/60 hover:text-fg"
+                >
+                  <Upload size={14} /> Choose a CSV / JSON file
+                </button>
+              )}
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.tsv,.json,.txt,text/csv,application/json"
+                className="hidden"
+                onChange={(e) => e.target.files?.[0] && onPickFile(e.target.files[0])}
+              />
+              {uploadErr && <span className="mt-1 block text-[11px] text-danger">{uploadErr}</span>}
+              <span className="mt-1 block text-[11px] text-faint">
+                Rows flow through the workers; the enriched result is written to Downloads.
+              </span>
+            </div>
+          )}
+
           {hasAmountRule && (
             <label className="mb-3 block">
               <span className="label">Invoice amount (₹)</span>
@@ -104,11 +159,11 @@ export default function RunPage() {
 
           <button
             className="btn-primary w-full text-sm disabled:opacity-50"
-            disabled={running}
+            disabled={running || (hasFileTrigger && !uploaded)}
             onClick={() => start(mode, input)}
           >
             {running ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
-            {running ? "Running…" : "Start run"}
+            {running ? "Running…" : hasFileTrigger && !uploaded ? "Choose a file first" : "Start run"}
           </button>
         </div>
 

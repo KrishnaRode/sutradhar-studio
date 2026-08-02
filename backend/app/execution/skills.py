@@ -25,6 +25,32 @@ def downloads_dir() -> Path:
     return d
 
 
+def parse_file(path: Path, max_rows: int = 2000) -> dict[str, Any]:
+    """Parse an uploaded CSV/JSON/TXT into rows the workflow can process."""
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        delim = "\t" if suffix == ".tsv" else ","
+        with path.open(newline="", encoding="utf-8", errors="replace") as fh:
+            reader = csv.DictReader(fh, delimiter=delim)
+            rows = [
+                {k: _coerce(v) for k, v in dict(r).items()}
+                for _, r in zip(range(max_rows), reader, strict=False)
+            ]
+    elif suffix == ".json":
+        data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        rows = data if isinstance(data, list) else data.get("rows", [data])
+        rows = [r if isinstance(r, dict) else {"value": r} for r in rows[:max_rows]]
+    else:  # txt / anything else → one row per line
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        rows = [{"line": i + 1, "text": ln} for i, ln in enumerate(lines[:max_rows])]
+    columns: list[str] = []
+    for r in rows:
+        for k in r:
+            if k not in columns:
+                columns.append(k)
+    return {"rows": rows, "columns": columns, "count": len(rows)}
+
+
 def _slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (text or "output").lower()).strip("-") or "output"
 
@@ -71,6 +97,22 @@ def execute_skill(skill: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+def _coerce(v: Any) -> Any:
+    """Turn numeric-looking CSV strings into int/float so workers can compute on them."""
+    if not isinstance(v, str):
+        return v
+    s = v.strip()
+    if not s:
+        return v
+    try:
+        return int(s)
+    except ValueError:
+        try:
+            return float(s)
+        except ValueError:
+            return v
+
+
 def _match(text: str, keys: tuple[str, ...]) -> bool:
     return any(k in text for k in keys)
 

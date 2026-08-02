@@ -98,6 +98,15 @@ export const api = {
   architectStatus: (id: string) =>
     req(`/api/projects/${id}/architect/status`).then(j<{ running: boolean }>),
 
+  // run input file upload (multipart — do not set content-type; the browser sets the boundary)
+  uploadRunFile: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetch(`/api/projects/${id}/uploads`, { method: "POST", body: form }).then(
+      j<{ filename: string; path: string; rows: Record<string, unknown>[]; columns: string[]; count: number; preview: Record<string, unknown>[] }>,
+    );
+  },
+
   // templates
   templates: () => req("/api/templates").then(j<{ templates: TemplateInfo[] }>).then((d) => d.templates),
   instantiateTemplate: (key: string) =>

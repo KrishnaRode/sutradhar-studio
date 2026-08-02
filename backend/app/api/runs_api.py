@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from typing import Any
+from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from ..config import get_settings
+from ..execution.skills import parse_file
 from ..runs.service import RunsService
 
 service = RunsService()
@@ -44,6 +47,23 @@ async def start_run(project_id: str, req: StartRunRequest) -> dict:
 @project_runs.get("/{project_id}/runs")
 async def list_runs(project_id: str) -> dict:
     return {"runs": service.list(project_id)}
+
+
+@project_runs.post("/{project_id}/uploads")
+async def upload_run_file(project_id: str, file: UploadFile = File(...)) -> dict:
+    """Accept a real file for a file-upload trigger; parse it into rows for the run input."""
+    settings = get_settings()
+    uploads = settings.ensure_project_layout(project_id) / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    safe_name = (file.filename or "upload.csv").replace("/", "_")
+    dest = uploads / f"{uuid4().hex[:8]}_{safe_name}"
+    dest.write_bytes(await file.read())
+    try:
+        parsed = parse_file(dest)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Could not parse file: {exc}") from exc
+    return {"filename": safe_name, "path": str(dest), **parsed,
+            "preview": parsed["rows"][:5]}
 
 
 @runs.get("/{run_id}")

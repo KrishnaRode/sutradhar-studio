@@ -167,12 +167,65 @@ class ExecutionEngine:
             events.append(_event("model_requested", node.id, node.display_name,
                                  model=model, tokens=tokens, ms=ms))
 
-        ms = int((time.perf_counter() - start) * 1000)
         self._store(state, node, output)
+        # If the run carries tabular `rows`, workers actually transform them.
+        enriched = await self._enrich_rows(node, state)
+        if enriched:
+            events.append(_event("rows_enriched", node.id, node.display_name, **enriched))
+        ms = int((time.perf_counter() - start) * 1000)
         if cfg.get("worker_type") in ("ai", "hybrid"):
             events.append(_event("output_validated", node.id, node.display_name, valid=True))
         events.append(_event("node_completed", node.id, node.display_name, output=output, ms=ms))
         return events, self._next_ids(node, "flow"), False
+
+    async def _enrich_rows(self, node: ExecNode, state: dict) -> dict | None:
+        rows = state["flat"].get("rows")
+        if not isinstance(rows, list) or not rows:
+            return None
+        wt = node.config.get("worker_type", "ai")
+        added: set[str] = set()
+
+        # Deterministic / hybrid → fast, real numeric enrichment.
+        if wt in ("deterministic", "hybrid"):
+            for i, r in enumerate(rows):
+                if not isinstance(r, dict):
+                    continue
+                if "row_id" not in r:
+                    r["row_id"] = i + 1
+                    added.add("row_id")
+                nums = [v for k, v in r.items()
+                        if isinstance(v, (int, float)) and not isinstance(v, bool) and k != "row_id"]
+                if nums and "total" not in r:
+                    r["total"] = round(sum(nums), 4)
+                    added.add("total")
+
+        # AI / hybrid in LIVE mode → a short generated label per row (capped for speed).
+        if wt in ("ai", "hybrid") and self.mode == "live":
+            model = (node.config.get("brain") or {}).get("model")
+            if not model and self.router:
+                model = self.router.resolve(TaskCategory.FAST_CHAT).model
+            if model:
+                cap = min(len(rows), 8)
+                for r in rows[:cap]:
+                    if not isinstance(r, dict) or "ai_note" in r:
+                        continue
+                    try:
+                        txt = await self.client.generate(
+                            model,
+                            f"In 4 words or fewer, label this record: {r}",
+                            temperature=0.2, timeout=30,
+                        )
+                        r["ai_note"] = txt.strip().splitlines()[0][:48]
+                        added.add("ai_note")
+                    except OllamaError:
+                        break
+        elif wt in ("ai", "hybrid"):  # simulate mode — mark, don't call the model
+            for r in rows:
+                if isinstance(r, dict) and "ai_note" not in r:
+                    r["ai_note"] = "(simulated)"
+                    added.add("ai_note")
+
+        return {"columns_added": sorted(added), "rows": len(rows)} if added else None
 
     async def _run_rule(self, node, state, events):
         expr = node.config.get("expression", "")
