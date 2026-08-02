@@ -102,6 +102,7 @@ class OllamaClient:
         temperature: float = 0.2,
         num_ctx: int = 8192,
         json_format: bool = False,
+        images: list[str] | None = None,
         timeout: int | None = None,
     ) -> str:
         settings = get_settings()
@@ -115,6 +116,8 @@ class OllamaClient:
             payload["system"] = system
         if json_format:
             payload["format"] = "json"
+        if images:  # base64-encoded images for a multimodal model (e.g. moondream)
+            payload["images"] = images
         try:
             async with httpx.AsyncClient(timeout=timeout or settings.request_timeout) as client:
                 resp = await client.post(f"{self.base_url}/api/generate", json=payload)
@@ -145,11 +148,12 @@ class OllamaClient:
         system: str | None = None,
         temperature: float = 0.1,
         num_ctx: int = 8192,
+        images: list[str] | None = None,
         timeout: int | None = None,
     ) -> Any:
         raw = await self.generate(
             model, prompt, system=system, temperature=temperature,
-            num_ctx=num_ctx, json_format=True, timeout=timeout,
+            num_ctx=num_ctx, json_format=True, images=images, timeout=timeout,
         )
         return _extract_json(raw)
 

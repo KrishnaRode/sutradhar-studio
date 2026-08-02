@@ -70,6 +70,16 @@ def test_resume_screener_template_builds(client):
     assert spec["concepts"]["outputs"][0]["format"] == "csv"
 
 
+def test_receipt_scanner_template_builds(client):
+    r = client.post("/api/templates/receipt-scanner/instantiate")
+    assert r.status_code == 201
+    spec = r.json()
+    assert spec["validation"]["status"] in ("ok", "warnings")
+    assert any(t["kind"] == "file-upload" for t in spec["concepts"]["triggers"])
+    assert any(w["worker_type"] == "ai" for w in spec["concepts"]["workers"])  # vision extractor
+    assert any("amount" in (rule["expression"] or "") for rule in spec["concepts"]["rules"])
+
+
 def test_portable_spec_roundtrips(client):
     created = client.post("/api/templates/invoice-approval/instantiate").json()
     portable = client.get(f"/api/projects/{created['id']}/spec").json()

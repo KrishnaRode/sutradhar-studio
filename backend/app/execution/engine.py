@@ -26,6 +26,22 @@ def _event(type_: str, concept_id: str | None = None, label: str = "", **payload
     return {"type": type_, "concept_id": concept_id, "label": label, "payload": payload}
 
 
+def _to_number(v: Any) -> Any:
+    """Coerce a model-returned amount (e.g. '$1,240.50') to a float."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        import re
+
+        m = re.search(r"-?\d[\d,]*\.?\d*", v.replace(",", ""))
+        if m:
+            try:
+                return float(m.group())
+            except ValueError:
+                pass
+    return v
+
+
 def new_state(trigger_input: dict[str, Any], entries: list[str]) -> dict[str, Any]:
     return {
         "variables": {},
@@ -208,12 +224,23 @@ class ExecutionEngine:
                         r["total"] = round(sum(nums), 4)
                         added.add("total")
 
+        has_images = any(isinstance(r, dict) and r.get("image_path") for r in rows)
+
         # AI / hybrid in LIVE mode.
         if wt in ("ai", "hybrid") and self.mode == "live":
             model = (node.config.get("brain") or {}).get("model")
             if not model and self.router:
                 model = self.router.resolve(TaskCategory.FAST_CHAT).model
-            if model and criteria and is_scorer:
+            if has_images:
+                vmodel = self.router.vision_model() if self.router else None
+                if vmodel:
+                    await self._extract_from_images(rows, vmodel, added)
+                else:
+                    for r in rows:
+                        if isinstance(r, dict):
+                            r.setdefault("vision", "no vision model — run `ollama pull moondream`")
+                    added.add("vision")
+            elif model and criteria and is_scorer:
                 await self._score_rows(rows, criteria, model, added)
             elif model:
                 for r in rows[: min(len(rows), 8)]:
@@ -228,13 +255,47 @@ class ExecutionEngine:
                     except OllamaError:
                         break
         elif wt in ("ai", "hybrid"):  # simulate — mark, don't call the model
-            key = "score" if (criteria and is_scorer) else "ai_note"
+            key = "vendor" if has_images else ("score" if (criteria and is_scorer) else "ai_note")
             for r in rows:
                 if isinstance(r, dict) and key not in r:
                     r[key] = "(simulated)"
                     added.add(key)
 
+        # Aggregate amounts into flat vars so a Rule can gate on the total/max.
+        amts = [r.get("amount") for r in rows
+                if isinstance(r, dict) and isinstance(r.get("amount"), (int, float)) and not isinstance(r.get("amount"), bool)]
+        if amts:
+            state["flat"]["total_amount"] = round(sum(amts), 2)
+            state["flat"]["max_amount"] = max(amts)
+
         return {"columns_added": sorted(added), "rows": len(rows)} if added else None
+
+    async def _extract_from_images(self, rows: list, model: str, added: set[str]) -> None:
+        """Vision extraction — read each receipt/photo and pull structured fields."""
+        import base64
+        from pathlib import Path
+
+        for r in rows[: min(len(rows), 8)]:
+            if not isinstance(r, dict) or not r.get("image_path") or "vendor" in r:
+                continue
+            try:
+                b64 = base64.b64encode(Path(r["image_path"]).read_bytes()).decode()
+            except Exception:  # noqa: BLE001
+                continue
+            prompt = (
+                "Read this receipt image. Extract the merchant/vendor name, the total amount "
+                "(number only, no currency symbol), and the date. "
+                'Respond as JSON: {"vendor": "...", "amount": <number>, "date": "..."}'
+            )
+            try:
+                data = await self.client.generate_json(model, prompt, images=[b64], timeout=120)
+            except OllamaError:
+                break
+            if isinstance(data, dict):
+                r["vendor"] = str(data.get("vendor", "")).strip()[:80]
+                r["amount"] = _to_number(data.get("amount"))
+                r["date"] = str(data.get("date", "")).strip()[:40]
+                added.update({"vendor", "amount", "date"})
 
     async def _score_rows(self, rows: list, criteria: str, model: str, added: set[str]) -> None:
         """Score each item (0-100) against the criteria — e.g. resumes vs a job description."""

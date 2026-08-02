@@ -133,14 +133,14 @@ export default function RunPage() {
                   onClick={() => fileRef.current?.click()}
                   className="mt-1 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-strong px-3 py-2.5 text-xs text-muted transition hover:border-accent/60 hover:text-fg"
                 >
-                  <Upload size={14} /> Choose files (CSV, PDF, TXT, JSON)
+                  <Upload size={14} /> Choose files (images, CSV, PDF, TXT)
                 </button>
               )}
               <input
                 ref={fileRef}
                 type="file"
                 multiple
-                accept=".csv,.tsv,.json,.txt,.md,.pdf,text/csv,application/json,application/pdf"
+                accept=".csv,.tsv,.json,.txt,.md,.pdf,.png,.jpg,.jpeg,.webp,.gif,image/*,text/csv,application/json,application/pdf"
                 className="hidden"
                 onChange={(e) => e.target.files?.length && onPickFiles(e.target.files)}
               />

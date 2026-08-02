@@ -75,6 +75,15 @@ class ModelRouter:
             return None
         return min(self.installed, key=lambda m: m.size).name
 
+    def vision_model(self) -> str | None:
+        """First installed multimodal (vision) model, if any."""
+        prefs = ["moondream", "llava", "llama3.2-vision", "bakllava", "qwen2-vl", "minicpm-v"]
+        for pref in prefs:
+            for name in self.names:
+                if name.split(":")[0] == pref or name.startswith(pref):
+                    return name
+        return None
+
     def _match(self, pref: str) -> str | None:
         # Exact match first, then prefix (so 'qwen3-coder' matches 'qwen3-coder:latest').
         for name in self.names:

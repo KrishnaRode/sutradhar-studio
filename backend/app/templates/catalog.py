@@ -47,6 +47,9 @@ TEMPLATE_CATALOG = [
     {"key": "resume-screener", "name": "Resume Screener",
      "summary": "Upload resumes and a job description; AI scores each candidate, ranks them, and a recruiter approves the shortlist before exporting a CSV.",
      "concepts": 6, "highlights": ["File upload", "AI scoring", "Human approval", "CSV export"], "featured": True},
+    {"key": "receipt-scanner", "name": "Receipt Scanner",
+     "summary": "Upload receipt photos; a local vision model extracts vendor/amount/date, high-value receipts go to finance approval, and an expense ledger CSV is exported.",
+     "concepts": 6, "highlights": ["Vision AI", "Image upload", "Rule", "Human approval"], "featured": True},
     {"key": "research-assistant", "name": "Research Assistant",
      "summary": "Plan a query, search sources, synthesize a cited answer.",
      "concepts": 5, "highlights": ["AI Worker", "Web search Skill", "Knowledge"]},
@@ -82,7 +85,101 @@ def build_template(key: str) -> ProjectSpec:
         return _invoice_approval()
     if key == "resume-screener":
         return _resume_screener()
+    if key == "receipt-scanner":
+        return _receipt_scanner()
     raise ValueError(f"Template '{key}' is not yet available as a full build.")
+
+
+def _receipt_scanner() -> ProjectSpec:
+    spec = ProjectSpec(
+        meta=Meta(
+            name="Receipt Scanner",
+            slug=slugify("Receipt Scanner"),
+            tagline="Read receipt photos with a local vision model and export an expense ledger",
+            description=(
+                "Upload receipt images. A local vision model (moondream) reads each photo and "
+                "extracts vendor, amount and date; receipts over ₹100 go to finance for approval; "
+                "the ledger is written to a CSV in Downloads."
+            ),
+        ),
+        requirement=RequirementSpec(
+            raw=(
+                "Build a local receipt scanner. Accept receipt photos, use a vision model to extract "
+                "vendor, amount and date from each, ask finance to approve when the amount is high, "
+                "and export an expense ledger as CSV."
+            ),
+            goal="Extract structured fields from receipt photos and export an approved expense ledger.",
+            users=["employee", "finance"],
+            inputs=["receipt images"],
+            outputs=["expense ledger CSV"],
+            business_rules=["receipts over 100 require finance approval"],
+            human_approvals=["finance approves high-value receipts"],
+            persistence=["expense ledger"],
+            deployment="backend-api",
+            constraints={"local_only": True, "security": ["images never leave the machine"]},
+        ),
+        technology=Technology(
+            framework=Framework.STATE_MACHINE,
+            framework_reason="Vision extraction, an amount threshold branch, and a human approval pause.",
+            stack=["fastapi", "pydantic", "sqlite", "ollama"],
+            output_profile=OutputProfile.BACKEND_API,
+        ),
+    )
+
+    trigger = Trigger(name="receipt_upload", display_name="Receipt Upload",
+                      description="Upload one or more receipt photos.", kind=TriggerKind.FILE_UPLOAD)
+    manager = Manager(name="orchestrator", display_name="Orchestrator",
+                      description="Coordinates extraction, the amount check, approval and export.",
+                      mode=ManagerMode.DETERMINISTIC, strategy="state-machine")
+    extractor = Worker(
+        name="receipt_extractor", display_name="Receipt Extraction Worker",
+        description="A local vision model reads each receipt image and extracts fields.",
+        responsibility="Extract vendor, amount and date from each receipt image.",
+        goal="For each receipt photo, return {vendor, amount, date}.",
+        category="extraction", worker_type=WorkerType.AI,
+        brain=Brain(system_instruction="You read receipt images and extract structured fields accurately."),
+    )
+    amount_rule = Rule(name="amount_threshold", display_name="Amount > ₹100?",
+                       description="High-value receipts require finance approval.",
+                       expression="max_amount > 100")
+    finance = Human(name="finance_approval", display_name="Finance Approval",
+                    description="Finance approves high-value receipts before they hit the ledger.",
+                    actions=["approve", "reject", "request revision"])
+    ledger = Output(name="expense_ledger", display_name="Expense Ledger",
+                    description="The exported expense ledger.", format=OutputFormat.CSV)
+
+    spec.concepts.triggers = [trigger]
+    spec.concepts.managers = [manager]
+    spec.concepts.workers = [extractor]
+    spec.concepts.rules = [amount_rule]
+    spec.concepts.humans = [finance]
+    spec.concepts.outputs = [ledger]
+
+    def c(src, tgt, kind=ConnectionKind.FLOW, label=None):
+        return Connection(source=src.id, target=tgt.id, kind=kind, label=label)
+
+    amount_rule.branch_true = finance.id
+    amount_rule.branch_false = ledger.id
+    finance.resume_target = ledger.id
+    spec.connections = [
+        c(trigger, manager),
+        c(manager, extractor),
+        c(extractor, amount_rule),
+        c(amount_rule, finance, ConnectionKind.APPROVAL, "max > 100"),
+        c(amount_rule, ledger, ConnectionKind.FLOW, "≤ 100"),
+        c(finance, ledger, ConnectionKind.FLOW, "approved"),
+    ]
+    spec.decisions = [
+        Decision(topic="Extraction", decision="Local vision model (moondream) reads receipt images",
+                 reason="Reading a photo requires image understanding; it stays fully on-device."),
+        Decision(topic="Amount check", decision="Deterministic Rule on the aggregate amount",
+                 reason="A threshold comparison must not depend on a language model."),
+        Decision(topic="High-value receipts", decision="Finance approval before the ledger",
+                 reason="Expenses over the threshold need a human sign-off."),
+    ]
+    _layered_layout(spec)
+    spec.validation = validate_spec(spec)
+    return spec
 
 
 def _resume_screener() -> ProjectSpec:

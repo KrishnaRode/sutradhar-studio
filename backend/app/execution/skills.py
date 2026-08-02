@@ -45,6 +45,9 @@ def parse_file(path: Path, max_rows: int = 2000) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
         rows = data if isinstance(data, list) else data.get("rows", [data])
         rows = [r if isinstance(r, dict) else {"value": r} for r in rows[:max_rows]]
+    elif suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+        # Image → one row carrying the on-disk path; a vision worker reads it at run time.
+        rows = [{"source": path.name.split("_", 1)[-1], "image_path": str(path)}]
     else:  # pdf / txt / md / docx → one document row
         rows = [{"source": path.name.split("_", 1)[-1], "text": _extract_text(path)}]
     columns: list[str] = []
@@ -80,7 +83,13 @@ def write_output(fmt: str, ctx: dict[str, Any], slug: str, run_id: str) -> dict[
 
     rows = ctx.get("rows")
     if fmt in ("csv", "xlsx"):
-        content = _to_csv(rows if isinstance(rows, list) and rows else [_scalars(ctx)])
+        if isinstance(rows, list) and rows:
+            # Drop internal/verbose columns from the exported table.
+            clean = [{k: v for k, v in r.items() if k not in ("image_path", "text")}
+                     if isinstance(r, dict) else r for r in rows]
+            content = _to_csv(clean)
+        else:
+            content = _to_csv([_scalars(ctx)])
     elif fmt in ("markdown", "docx"):
         content = _to_markdown(ctx)
     elif fmt in ("file", "pdf"):
