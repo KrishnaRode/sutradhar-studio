@@ -283,9 +283,12 @@ class ExecutionEngine:
             except Exception:  # noqa: BLE001
                 continue
             prompt = (
-                "Read this receipt image. Extract the merchant/vendor name, the total amount "
-                "(number only, no currency symbol), and the date. "
-                'Respond as JSON: {"vendor": "...", "amount": <number>, "date": "..."}'
+                "You are reading a receipt image. Transcribe EXACTLY what is printed — do not "
+                "guess or round. Find the line labelled TOTAL (or the largest amount) and read "
+                "the FULL number including every digit and decimals. Read the date exactly as "
+                "printed, digit for digit. Return only JSON: "
+                '{"vendor": "<merchant name>", "amount": <total as a number, all digits, no '
+                'currency symbol>, "date": "<the date exactly as printed>"}'
             )
             try:
                 data = await self.client.generate_json(model, prompt, images=[b64], timeout=120)
