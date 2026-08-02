@@ -46,6 +46,19 @@ export default function RunPage() {
     () => spec?.concepts.triggers.some((t) => t.kind === "file-upload") ?? false,
     [spec],
   );
+  // Does the workflow have an AI worker that scores/screens/ranks? If so the criteria /
+  // job description is important — surface it prominently and warn when it's empty.
+  const hasScorer = useMemo(
+    () =>
+      spec?.concepts.workers.some(
+        (w) =>
+          w.worker_type !== "deterministic" &&
+          /scor|screen|evaluat|rank|match|assess|grade|shortlist/i.test(
+            `${w.name} ${w.goal ?? ""} ${w.display_name}`,
+          ),
+      ) ?? false,
+    [spec],
+  );
 
   const onPickFiles = async (files: FileList) => {
     setUploadErr(null);
@@ -148,15 +161,26 @@ export default function RunPage() {
             </div>
           )}
 
-          {hasFileTrigger && (
+          {(hasFileTrigger || hasScorer) && (
             <label className="mb-3 block">
-              <span className="label">Criteria / job description <span className="text-faint">(optional)</span></span>
+              <span className="label">
+                Job description / scoring criteria{" "}
+                {hasScorer ? <span className="text-warn">(needed to score)</span> : <span className="text-faint">(optional)</span>}
+              </span>
               <textarea
-                className="input mt-1 min-h-[64px] resize-y"
-                placeholder="Paste a job description or scoring criteria. AI workers score each item against it."
+                className={clsx(
+                  "input mt-1 min-h-[72px] resize-y",
+                  hasScorer && !criteria.trim() && "border-warn/50",
+                )}
+                placeholder="Paste the job description (or scoring criteria). Each item is scored 0–100 against it."
                 value={criteria}
                 onChange={(e) => setCriteria(e.target.value)}
               />
+              {hasScorer && !criteria.trim() && (
+                <span className="mt-1 block text-[11px] text-warn">
+                  Without this, the AI worker only labels items — it can’t score or rank them.
+                </span>
+              )}
             </label>
           )}
 
