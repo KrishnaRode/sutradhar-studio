@@ -1,6 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Boxes } from "lucide-react";
+import { Boxes, Loader2, Trash2 } from "lucide-react";
+import { api } from "@/lib/api";
 import type { ProjectSummary } from "@/lib/types";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -11,16 +16,47 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 export function ProjectCard({ project }: { project: ProjectSummary }) {
+  const qc = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+
+  const del = useMutation({
+    mutationFn: () => api.deleteProject(project.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+  });
+
+  const onDeleteClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (confirming) del.mutate();
+    else {
+      setConfirming(true);
+      setTimeout(() => setConfirming(false), 3000);
+    }
+  };
+
   return (
     <Link
       href={`/projects/${project.id}`}
-      className="group card flex flex-col p-4 transition hover:border-accent/50 hover:shadow-e2"
+      className="group card relative flex flex-col p-4 transition hover:border-accent/50 hover:shadow-e2"
     >
+      {/* Delete affordance — appears on hover; first click arms, second confirms. */}
+      <button
+        onClick={onDeleteClick}
+        title={confirming ? "Click again to delete" : "Delete project"}
+        className={clsx(
+          "absolute right-2 top-2 z-10 flex h-7 items-center gap-1 rounded-md px-1.5 text-xs opacity-0 transition group-hover:opacity-100",
+          confirming ? "bg-danger/15 text-danger opacity-100" : "text-faint hover:bg-surface-2 hover:text-danger",
+        )}
+      >
+        {del.isPending ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+        {confirming && <span>Confirm?</span>}
+      </button>
+
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-3 text-accent">
           <Boxes size={16} />
         </div>
-        <span className={clsx("text-[11px] font-medium capitalize", STATUS_STYLE[project.validation] ?? "text-faint")}>
+        <span className={clsx("mr-8 text-[11px] font-medium capitalize", STATUS_STYLE[project.validation] ?? "text-faint")}>
           {project.validation}
         </span>
       </div>
