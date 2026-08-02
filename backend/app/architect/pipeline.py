@@ -113,10 +113,18 @@ class ArchitectPipeline:
             yield _ev("stage", stage="interpret", status="done",
                       insight=f"Goal: {spec.requirement.goal or '—'}", output=interp)
 
+            # Fit check — is an agentic workflow even the right shape? Keep simple ideas minimal.
+            # Uses the reasoning model (the small/fast model can't make this judgement reliably).
+            fit = await self._assess_fit(interp, reasoning)
+            spec.fit = fit or None
+            minimal = bool(fit and fit.get("fit") in ("marginal", "poor"))
+            if minimal:
+                yield _ev("fit", **fit)
+
             # Stage 2 — decompose
             decomp = await self._stage(
                 "decompose", reasoning, prompts.SYSTEM_ARCHITECT,
-                prompts.decompose_prompt(interp), schemas.DecomposeOut, stage_outputs,
+                prompts.decompose_prompt(interp, minimal), schemas.DecomposeOut, stage_outputs,
             )
             resp = decomp.get("responsibilities", [])
             yield _ev("stage", stage="decompose", status="done",
@@ -137,7 +145,7 @@ class ArchitectPipeline:
             # Stage 4 — generate
             generated = await self._stage(
                 "generate", reasoning, prompts.SYSTEM_ARCHITECT,
-                prompts.generate_prompt(interp, cls), schemas.GenerateOut, stage_outputs,
+                prompts.generate_prompt(interp, cls, minimal), schemas.GenerateOut, stage_outputs,
             )
             gen = schemas.GenerateOut.model_validate(generated)
             self._assemble(spec, gen, router)
@@ -203,6 +211,20 @@ class ArchitectPipeline:
         except Exception as exc:  # noqa: BLE001
             self._finish_job("error", stage_outputs, error=str(exc))
             yield _ev("error", message=f"Pipeline failed: {exc}")
+
+    async def _assess_fit(self, interp: dict[str, Any], model: str | None) -> dict[str, Any]:
+        """Quick judgement on whether an agentic workflow suits this idea at all."""
+        if not model:
+            return {}
+        try:
+            data = await self.client.generate_json(
+                model, prompts.fit_prompt(interp), system=prompts.SYSTEM_FAST
+            )
+            schemas.FitOut.model_validate(data)
+            return {"fit": data.get("fit", "good"), "reason": data.get("reason", ""),
+                    "recommendation": data.get("recommendation", "")}
+        except Exception:  # noqa: BLE001
+            return {}
 
     # --- stage runner with one repair pass ---------------------------------
     async def _stage(self, name: str, model: str, system: str, prompt: str,

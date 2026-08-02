@@ -13,6 +13,12 @@ class Responsibility(BaseModel):
     description: str = ""
 
 
+class FitOut(BaseModel):
+    fit: str = "good"  # good | marginal | poor
+    reason: str = ""
+    recommendation: str = ""
+
+
 class DecomposeOut(BaseModel):
     responsibilities: list[Responsibility] = Field(default_factory=list)
 

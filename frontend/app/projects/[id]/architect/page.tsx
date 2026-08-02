@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, ArrowRight, Check, Loader2, Sparkles, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Lightbulb, Loader2, Sparkles, RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { api } from "@/lib/api";
 import { CONCEPTS, GROUP_TO_TYPE } from "@/lib/concepts";
@@ -42,6 +42,7 @@ function ArchitectInner() {
   const req = spec?.requirement;
   const stageIndex = state.stages.findIndex((s) => s.status === "running");
   const runningStage = stageIndex >= 0 ? state.stages[stageIndex] : null;
+  const advisory = state.fit ?? (spec?.fit as { fit: string; reason: string; recommendation: string } | undefined);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -77,6 +78,27 @@ function ArchitectInner() {
               <div>
                 <div className="font-medium text-danger">{state.error.message}</div>
                 {state.error.hint && <div className="mt-1 text-muted">{state.error.hint}</div>}
+              </div>
+            </div>
+          )}
+
+          {/* Fit advisory — flag when an agentic workflow is overkill for this idea. */}
+          {advisory && advisory.fit !== "good" && (
+            <div
+              className={clsx(
+                "mb-4 flex items-start gap-3 rounded-lg border p-4 text-sm",
+                advisory.fit === "poor" ? "border-warn/40 bg-warn/10" : "border-knowledge/30 bg-knowledge/10",
+              )}
+            >
+              <Lightbulb size={18} className={clsx("mt-0.5 shrink-0", advisory.fit === "poor" ? "text-warn" : "text-knowledge")} />
+              <div>
+                <div className="font-medium">
+                  {advisory.fit === "poor" ? "An agentic workflow may be overkill here" : "This is a simple app — kept minimal"}
+                </div>
+                <div className="mt-0.5 text-muted">{advisory.reason}</div>
+                {advisory.recommendation && (
+                  <div className="mt-1.5 text-muted"><span className="text-fg">Suggestion:</span> {advisory.recommendation}</div>
+                )}
               </div>
             </div>
           )}

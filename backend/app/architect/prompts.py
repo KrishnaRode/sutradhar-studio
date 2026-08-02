@@ -49,11 +49,37 @@ Return JSON with exactly these fields:
 Use [] for unknown lists. JSON only."""
 
 
-def decompose_prompt(interp: dict) -> str:
+def fit_prompt(interp: dict) -> str:
+    return f"""Decide whether an AGENTIC WORKFLOW — a pipeline of AI/deterministic workers, rules,
+tools and human-approval steps — is the RIGHT shape for this application, or overkill.
+
+GOOD FIT: document/data pipelines, multi-step processing, trigger→process→output automations,
+tasks that genuinely need AI reasoning, retrieval, tools, or human approval.
+POOR FIT (overkill): interactive utilities (calculators, chat UIs, games), a single
+deterministic function, plain CRUD, or anything that is basically one input → one formula →
+one output with no real multi-step process or AI need.
+
+INTERPRETATION:
+{json.dumps(interp, indent=2)}
+
+Return JSON:
+{{"fit": "good|marginal|poor",
+  "reason": "one or two sentences on why",
+  "recommendation": "if marginal/poor, what to do instead (e.g. 'this is a single deterministic function — you do not need agents; a minimal 2-3 concept design is enough')"}}
+JSON only."""
+
+
+def decompose_prompt(interp: dict, minimal: bool = False) -> str:
+    guard = (
+        "\nThis application is SIMPLE — keep it MINIMAL. Use as FEW responsibilities as possible "
+        "(often just 1-3), prefer deterministic work, and do NOT over-decompose a trivial task.\n"
+        if minimal
+        else ""
+    )
     return f"""Given this interpreted requirement, list the distinct RESPONSIBILITIES the system must
 fulfil. Think like an architect: intake, classification, extraction, retrieval, validation,
 transformation, decision-making, approval, notification, persistence, reporting, export.
-Keep each responsibility single-purpose. Aim for 3-8 responsibilities — do not over-decompose.
+Keep each responsibility single-purpose. Aim for 3-8 responsibilities — do not over-decompose.{guard}
 
 INTERPRETATION:
 {json.dumps(interp, indent=2)}
@@ -92,8 +118,15 @@ Return JSON:
 JSON only."""
 
 
-def generate_prompt(interp: dict, classifications: list) -> str:
-    return f"""Design the concrete architecture as a graph of named concepts. Use the classifications.
+def generate_prompt(interp: dict, classifications: list, minimal: bool = False) -> str:
+    guard = (
+        "\nIMPORTANT: this is a SIMPLE application — produce the SMALLEST architecture that works "
+        "(as few workers/skills/rules as possible, prefer deterministic, no unnecessary manager). "
+        "Do not invent components a trivial tool does not need.\n"
+        if minimal
+        else ""
+    )
+    return f"""Design the concrete architecture as a graph of named concepts. Use the classifications.{guard}
 Refer to every concept by a short snake_case "name". Connect them in "flow" as ordered
 [source_name, target_name] pairs describing execution order (include branches from rules,
 approval edges into/out of humans, and the path to outputs).

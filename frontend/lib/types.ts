@@ -136,6 +136,7 @@ export interface ProjectSpec {
   decisions: Decision[];
   validation: { status: string; issues: ValidationIssue[]; ran_at?: string | null };
   version: { number: number; name: string; notes: string; parent?: number | null };
+  fit?: { fit: string; reason: string; recommendation: string } | null;
 }
 
 export interface ProjectSummary {

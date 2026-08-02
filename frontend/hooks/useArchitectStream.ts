@@ -16,11 +16,18 @@ export interface ConceptEvent {
   names: string[];
 }
 
+export interface FitAdvisory {
+  fit: string; // good | marginal | poor
+  reason: string;
+  recommendation: string;
+}
+
 export interface ArchitectState {
   running: boolean;
   stages: StageState[];
   concepts: ConceptEvent[];
   model?: string;
+  fit?: FitAdvisory;
   startedAt?: number; // epoch ms when the run began (server clock)
   endedAt?: number; // epoch ms when it finished
   error?: { message: string; hint?: string };
@@ -69,6 +76,12 @@ export function useArchitectStream(projectId: string) {
         if (nextIdx >= 0) stages[nextIdx] = { ...stages[nextIdx], status: "running" };
         return { ...s, stages };
       });
+    });
+    es.addEventListener("fit", (e) => {
+      const raw = (e as MessageEvent).data;
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      setState((s) => ({ ...s, fit: { fit: d.fit, reason: d.reason, recommendation: d.recommendation } }));
     });
     es.addEventListener("concept", (e) => {
       const d = JSON.parse((e as MessageEvent).data);

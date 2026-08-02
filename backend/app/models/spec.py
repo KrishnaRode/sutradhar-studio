@@ -304,6 +304,8 @@ class ProjectSpec(BaseModel):
     decisions: list[Decision] = Field(default_factory=list)
     validation: ValidationResult = Field(default_factory=ValidationResult)
     version: VersionInfo = Field(default_factory=VersionInfo)
+    # Architect's judgement on whether an agentic workflow is the right shape at all.
+    fit: dict[str, Any] | None = None
 
     def touch(self) -> None:
         self.meta.updated_at = _now()
